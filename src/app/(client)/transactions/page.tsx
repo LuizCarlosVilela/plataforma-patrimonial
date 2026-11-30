@@ -5,6 +5,7 @@ import { signIn } from "next-auth/react";
 import { Plus, ArrowUpRight, ArrowDownRight, Filter, Calendar, Trash2, Sparkles, X, Utensils, Home, Car, HeartPulse, Gamepad2, Wallet, TrendingUp, Briefcase, ShoppingBag, GraduationCap, Coins, MoreHorizontal, ChevronLeft, ChevronRight } from "lucide-react";
 import { formatBRL } from "@/lib/utils";
 import { TransactionModal } from "@/components/shared/transaction-modal";
+import { ActionSpinner } from "@/components/shared/action-spinner";
 
 interface Category {
   id: string;
@@ -49,6 +50,7 @@ export default function TransactionsPage() {
   const [currentDate, setCurrentDate] = useState(new Date());
   const [loading, setLoading] = useState(true);
   const [userEmail, setUserEmail] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
 
   // Form state (for inline form fallback)
   const [type, setType] = useState<"INCOME" | "EXPENSE">("EXPENSE");
@@ -140,6 +142,7 @@ export default function TransactionsPage() {
     e.preventDefault();
     if (!amount || !description || !date || !accountId) return;
 
+    setSubmitting(true);
     try {
       const res = await fetch("/api/transactions", {
         method: "POST",
@@ -162,6 +165,8 @@ export default function TransactionsPage() {
       }
     } catch (e) {
       console.error("Error creating transaction:", e);
+    } finally {
+      setSubmitting(false);
     }
   };
 
@@ -402,7 +407,9 @@ export default function TransactionsPage() {
 
       {/* Transactions List */}
       {loading ? (
-        <div className="text-center py-12 text-[#86837d]">Carregando...</div>
+        <div className="flex items-center justify-center py-12 text-[#86837d]">
+          <ActionSpinner label="Carregando transações…" size={20} />
+        </div>
       ) : filteredTransactions.length === 0 ? (
         <div className="panel p-8 text-center">
           <Calendar className="w-16 h-16 mx-auto text-[#86837d] mb-4" />

@@ -3,7 +3,8 @@ import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { signIn } from "next-auth/react";
 import Link from "next/link";
-import { ArrowLeft, TrendingUp, DollarSign, Target, Download, Loader2 } from "lucide-react";
+import { ArrowLeft, TrendingUp, DollarSign, Target, Download } from "lucide-react";
+import { ActionSpinner } from "@/components/shared/action-spinner";
 
 interface Transaction {
   id: string;
@@ -84,7 +85,7 @@ export default function ReportsPage() {
   if (loading) {
     return (
       <div className="min-h-screen bg-[#0d0d0d] flex items-center justify-center">
-        <Loader2 className="w-8 h-8 text-[#b08a3e] animate-spin" />
+        <ActionSpinner label="Carregando relatórios…" size={24} />
       </div>
     );
   }

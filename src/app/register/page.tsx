@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Mail, Lock, User, Eye, EyeOff } from "lucide-react";
+import { ActionSpinner } from "@/components/shared/action-spinner";
 
 export default function RegisterPage() {
   const router = useRouter();
@@ -259,7 +260,7 @@ export default function RegisterPage() {
               style={{ background: "#b08a3e" }}
             >
               {loading ? (
-                <span className="inline-block w-4 h-4 border-2 border-[#16171B]/30 border-t-[#16171B] rounded-full animate-spin" />
+                <ActionSpinner label="Criando conta..." size={16} />
               ) : (
                 <>Criar conta <span aria-hidden="true">→</span></>
               )}

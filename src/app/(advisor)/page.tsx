@@ -1,7 +1,8 @@
 "use client";
 
 import { useState, useEffect, useRef } from "react";
-import { Send, Bot, User, Loader2, Sparkles, AlertCircle } from "lucide-react";
+import { Send, Bot, User, Sparkles, AlertCircle } from "lucide-react";
+import { ActionSpinner } from "@/components/shared/action-spinner";
 import { formatBRL } from "@/lib/utils";
 
 interface Message {
@@ -179,8 +180,7 @@ export default function AdvisorPage({ userEmail, userName }: AdvisorPageProps) {
               <Bot className="w-4 h-4 text-[#4f6b52]" />
             </div>
             <div className="bg-[#191a1e] border border-[#cfc6b4]/30 rounded-2xl rounded-tl-sm px-4 py-3 flex items-center gap-2">
-              <Loader2 className="w-4 h-4 text-[#b08a3e] animate-spin" />
-              <span className="text-sm text-[#86837d]">Advisor pensando...</span>
+              <ActionSpinner label="Advisor pensando..." size={16} />
             </div>
           </div>
         )}
@@ -232,7 +232,7 @@ export default function AdvisorPage({ userEmail, userName }: AdvisorPageProps) {
           style={{ background: "#b08a3e" }}
         >
           {isLoading ? (
-            <Loader2 className="w-5 h-5 text-[#16171b] animate-spin" />
+            <ActionSpinner label="" size={16} />
           ) : (
             <Send className="w-5 h-5 text-[#16171b]" />
           )}

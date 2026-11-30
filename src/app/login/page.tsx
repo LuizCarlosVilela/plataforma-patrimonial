@@ -5,6 +5,7 @@ import { useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Mail, Lock, Eye, EyeOff } from "lucide-react";
 import { Suspense } from "react";
+import { ActionSpinner } from "@/components/shared/action-spinner";
 
 function LoginForm() {
   const router = useRouter();
@@ -204,7 +205,7 @@ function LoginForm() {
               style={{ background: "#b08a3e" }}
             >
               {loading ? (
-                <span className="inline-block w-4 h-4 border-2 border-[#16171B]/30 border-t-[#16171B] rounded-full animate-spin" />
+                <ActionSpinner label="Acessando..." size={16} />
               ) : (
                 <>Acessar plataforma <span aria-hidden="true">→</span></>
               )}

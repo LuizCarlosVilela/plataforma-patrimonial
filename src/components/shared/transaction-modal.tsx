@@ -5,6 +5,7 @@ import { X, Plus, Minus, CreditCard, Landmark, TrendingUp, Wallet, Car, Home, Ut
 import { cn } from "@/lib/utils";
 import { createTransaction } from "@/server/actions/transactions";
 import { SearchableSelect } from "@/components/shared/searchable-select";
+import { ActionSpinner } from "@/components/shared/action-spinner";
 
 const categoryIcons: Record<string, React.ComponentType<{ className?: string }>> = {
   Utensils,
@@ -350,7 +351,7 @@ export function TransactionModal({ isOpen, onClose, defaultType = "EXPENSE", def
             className="w-full py-3 rounded-xl font-medium text-sm text-[#16171b] transition-all hover:bg-[#b08a3e] active:scale-[0.98] disabled:opacity-50 disabled:cursor-not-allowed shadow-gold"
             style={{ background: "#b08a3e" }}
           >
-            {isLoading ? "Salvando..." : `Salvar ${type === "INCOME" ? "Receita" : "Despesa"}`}
+            {isLoading ? <ActionSpinner label="Salvando..." /> : `Salvar ${type === "INCOME" ? "Receita" : "Despesa"}`}
           </button>
         </form>
       </div>

@@ -4,7 +4,8 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { NetWorthCard } from "@/components/shared/net-worth-card";
 import { GoalProgressCard } from "@/components/shared/goal-progress-card";
-import { Plus, ArrowUpRight, ShieldCheck, TrendingUp, Target, Loader2, RefreshCw } from "lucide-react";
+import { Plus, ArrowUpRight, ShieldCheck, TrendingUp, Target, RefreshCw } from "lucide-react";
+import { ActionSpinner } from "@/components/shared/action-spinner";
 
 interface Account {
   id: string;
@@ -163,8 +164,7 @@ export default function DashboardPage() {
         </div>
         {loading ? (
           <div className="flex items-center justify-center py-12 text-[#86837d]">
-            <Loader2 className="w-5 h-5 animate-spin mr-2" />
-            Carregando metas…
+            <ActionSpinner label="Carregando metas…" size={20} />
           </div>
         ) : goals.length === 0 ? (
           <div className="panel p-8 text-center text-[#86837d] text-sm">
@@ -211,8 +211,7 @@ export default function DashboardPage() {
         </div>
         {loading ? (
           <div className="flex items-center justify-center py-12 text-[#86837d]">
-            <Loader2 className="w-5 h-5 animate-spin mr-2" />
-            Carregando transações…
+            <ActionSpinner label="Carregando transações…" size={20} />
           </div>
         ) : recentTx.length === 0 ? (
           <div className="panel p-8 text-center text-[#86837d] text-sm">
@@ -249,10 +248,7 @@ export default function DashboardPage() {
           className="w-full flex items-center justify-center gap-2 py-3 rounded-xl border border-[#cfc6b4]/30 text-[#86837d] hover:border-[#b08a3e]/60 hover:text-[#b08a3e] transition-all text-sm"
         >
           {syncing ? (
-            <>
-              <Loader2 className="w-4 h-4 animate-spin" />
-              Sincronizando Open Finance…
-            </>
+            <ActionSpinner label="Sincronizando Open Finance…" size={16} />
           ) : (
             <>
               <RefreshCw className="w-4 h-4" />
