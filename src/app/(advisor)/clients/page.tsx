@@ -1,6 +1,8 @@
 import { getPrisma } from "@/lib/prisma";
 import { Users, TrendingUp, Target, ShieldCheck, Search, Filter, MoreVertical, ArrowRight } from "lucide-react";
 
+export const dynamic = "force-dynamic";
+
 const formatBRL = (val: number) =>
   new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(val);
 
@@ -13,7 +15,6 @@ export default async function AdvisorClientsPage() {
         include: {
           accounts: true,
           goals: true,
-          _count: { select: { transactions: true } },
         },
         orderBy: { createdAt: "desc" },
       },
@@ -81,12 +82,12 @@ export default async function AdvisorClientsPage() {
                   </td>
                 </tr>
               ) : (
-                clients.map((client: { id: string; name: string; email: string; planTier: string; accounts: Array<{ type: string; currentBalance: string }>; goals: Array<{ status: string }> }) => {
+                clients.map((client: { id: string; name: string; email: string; planTier: string; accounts: Array<{ type: string; currentBalance: string | { toString(): string } }>; goals: Array<{ status: string }> }) => {
                   const assets = client.accounts
-                    .filter((a): a is { type: string; currentBalance: string } => a.type !== "CREDIT_CARD")
+                    .filter((a): a is { type: string; currentBalance: string | { toString(): string } } => a.type !== "CREDIT_CARD")
                     .reduce((s, a): number => s + Number(a.currentBalance), 0 as number);
                   const liabilities = client.accounts
-                    .filter((a): a is { type: string; currentBalance: string } => a.type === "CREDIT_CARD")
+                    .filter((a): a is { type: string; currentBalance: string | { toString(): string } } => a.type === "CREDIT_CARD")
                     .reduce((s, a): number => s + Number(a.currentBalance), 0 as number);
                   const netWorth = assets - liabilities;
                   const activeGoals = client.goals.filter((g: { status: string }) => g.status === "IN_PROGRESS").length;

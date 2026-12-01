@@ -1,0 +1,320 @@
+"use client";
+
+import { useState, useTransition } from "react";
+import { Plus, Target, Trash2 } from "lucide-react";
+import {
+  addToGoal,
+  createGoal,
+  deleteGoal,
+  type GoalDTO,
+} from "@/server/actions/goals";
+import { formatBRL } from "@/lib/utils";
+
+const field =
+  "w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-indigo-500";
+
+function GoalForm({ onDone, onCancel }: { onDone: (g: GoalDTO) => void; onCancel: () => void }) {
+  const [title, setTitle] = useState("");
+  const [target, setTarget] = useState("");
+  const [date, setDate] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [pending, startTransition] = useTransition();
+
+  function submit(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    setError(null);
+    const value = Number(target.replace(",", "."));
+    if (!Number.isFinite(value)) {
+      setError("Valor alvo inválido");
+      return;
+    }
+    startTransition(async () => {
+      const res = await createGoal({ title, targetAmount: value, targetDate: date });
+      if (res.ok) onDone(res.goal);
+      else setError(res.error);
+    });
+  }
+
+  return (
+    <form
+      onSubmit={submit}
+      className="bg-slate-900/70 border border-slate-800 rounded-xl p-4 space-y-3 mb-4"
+    >
+      <div>
+        <label htmlFor="goal-title" className="block text-xs text-slate-400 mb-1">
+          Título
+        </label>
+        <input
+          id="goal-title"
+          data-testid="goal-title"
+          className={field}
+          value={title}
+          onChange={(e) => setTitle(e.target.value)}
+          maxLength={100}
+          required
+        />
+      </div>
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <div>
+          <label htmlFor="goal-target" className="block text-xs text-slate-400 mb-1">
+            Valor alvo (R$)
+          </label>
+          <input
+            id="goal-target"
+            data-testid="goal-target"
+            className={field}
+            type="number"
+            step="0.01"
+            min="0.01"
+            inputMode="decimal"
+            value={target}
+            onChange={(e) => setTarget(e.target.value)}
+            required
+          />
+        </div>
+        <div>
+          <label htmlFor="goal-date" className="block text-xs text-slate-400 mb-1">
+            Data alvo (opcional)
+          </label>
+          <input
+            id="goal-date"
+            data-testid="goal-date"
+            className={field}
+            type="date"
+            value={date}
+            onChange={(e) => setDate(e.target.value)}
+          />
+        </div>
+      </div>
+      {error && (
+        <p role="alert" data-testid="goal-error" className="text-sm text-rose-400">
+          {error}
+        </p>
+      )}
+      <div className="flex gap-2 justify-end">
+        <button
+          type="button"
+          onClick={onCancel}
+          disabled={pending}
+          className="px-4 py-2 text-sm text-slate-300 hover:text-white"
+        >
+          Cancelar
+        </button>
+        <button
+          type="submit"
+          data-testid="goal-save"
+          disabled={pending}
+          className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 disabled:opacity-60 text-white text-sm font-medium"
+        >
+          {pending ? "Salvando..." : "Salvar"}
+        </button>
+      </div>
+    </form>
+  );
+}
+
+function GoalItem({
+  goal,
+  onChange,
+  onRemove,
+}: {
+  goal: GoalDTO;
+  onChange: (g: GoalDTO) => void;
+  onRemove: (id: string) => void;
+}) {
+  const [amount, setAmount] = useState("");
+  const [confirming, setConfirming] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [pending, startTransition] = useTransition();
+
+  const progress =
+    goal.targetAmount > 0
+      ? Math.min(Math.round((goal.currentAmount / goal.targetAmount) * 100), 100)
+      : 0;
+  const completed = goal.status === "COMPLETED";
+
+  function contribute(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    setError(null);
+    const value = Number(amount.replace(",", "."));
+    if (!Number.isFinite(value) || value <= 0) {
+      setError("Informe um valor maior que zero");
+      return;
+    }
+    startTransition(async () => {
+      const res = await addToGoal(goal.id, value);
+      if (res.ok) {
+        onChange(res.goal);
+        setAmount("");
+      } else setError(res.error);
+    });
+  }
+
+  function remove() {
+    setError(null);
+    startTransition(async () => {
+      const res = await deleteGoal(goal.id);
+      if (res.ok) onRemove(goal.id);
+      else setError(res.error);
+    });
+  }
+
+  return (
+    <div
+      data-testid="goal-item"
+      className="bg-slate-900/70 border border-slate-800 rounded-xl p-4 space-y-3"
+    >
+      <div className="flex items-start justify-between gap-2">
+        <div className="min-w-0">
+          <p className="font-medium text-white truncate">{goal.title}</p>
+          {goal.targetDate && (
+            <p className="text-xs text-slate-400">
+              Até {new Date(`${goal.targetDate}T00:00:00`).toLocaleDateString("pt-BR")}
+            </p>
+          )}
+        </div>
+        {confirming ? (
+          <span className="flex items-center gap-2 text-sm shrink-0">
+            <button
+              type="button"
+              data-testid="goal-delete-confirm"
+              disabled={pending}
+              onClick={remove}
+              className="px-2 py-1 rounded-lg bg-rose-600 hover:bg-rose-500 text-white disabled:opacity-60"
+            >
+              Confirmar
+            </button>
+            <button
+              type="button"
+              disabled={pending}
+              onClick={() => setConfirming(false)}
+              className="px-2 py-1 text-slate-300 hover:text-white"
+            >
+              Cancelar
+            </button>
+          </span>
+        ) : (
+          <button
+            type="button"
+            data-testid="goal-delete"
+            aria-label={`Excluir ${goal.title}`}
+            onClick={() => setConfirming(true)}
+            className="p-2 text-slate-400 hover:text-rose-400 shrink-0"
+          >
+            <Trash2 className="w-4 h-4" />
+          </button>
+        )}
+      </div>
+
+      <div>
+        <div className="flex justify-between text-xs mb-1">
+          <span className="text-slate-300">
+            {formatBRL(goal.currentAmount)} de {formatBRL(goal.targetAmount)}
+          </span>
+          <span data-testid="goal-progress" className="font-bold text-white">
+            {progress}%
+          </span>
+        </div>
+        <div
+          role="progressbar"
+          aria-valuenow={progress}
+          aria-valuemin={0}
+          aria-valuemax={100}
+          className="h-2 w-full bg-slate-800 rounded-full overflow-hidden"
+        >
+          <div
+            className={`h-full rounded-full ${completed ? "bg-emerald-500" : "bg-indigo-500"}`}
+            style={{ width: `${progress}%` }}
+          />
+        </div>
+        {completed && <p className="text-xs text-emerald-400 mt-1">Meta concluída</p>}
+      </div>
+
+      <form onSubmit={contribute} className="flex gap-2">
+        <input
+          data-testid="goal-contribute-amount"
+          aria-label="Valor do aporte"
+          className={field}
+          type="number"
+          step="0.01"
+          min="0.01"
+          inputMode="decimal"
+          placeholder="Valor do aporte"
+          value={amount}
+          onChange={(e) => setAmount(e.target.value)}
+        />
+        <button
+          type="submit"
+          data-testid="goal-contribute"
+          disabled={pending}
+          className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-60 text-white text-sm font-medium shrink-0"
+        >
+          {pending ? "..." : "Aportar"}
+        </button>
+      </form>
+      {error && (
+        <p role="alert" className="text-sm text-rose-400">
+          {error}
+        </p>
+      )}
+    </div>
+  );
+}
+
+export function GoalsManager({ initialGoals }: { initialGoals: GoalDTO[] }) {
+  const [goals, setGoals] = useState<GoalDTO[]>(initialGoals);
+  const [creating, setCreating] = useState(false);
+
+  return (
+    <>
+      <div className="flex items-center justify-between mb-6 gap-2">
+        <h1 className="text-xl font-bold text-white">Minhas Metas</h1>
+        <button
+          type="button"
+          data-testid="goal-new"
+          onClick={() => setCreating(true)}
+          className="flex items-center gap-2 bg-indigo-600 hover:bg-indigo-500 text-white py-2 px-4 rounded-xl font-medium text-sm"
+        >
+          <Plus className="w-4 h-4" />
+          Nova Meta
+        </button>
+      </div>
+
+      {creating && (
+        <GoalForm
+          onCancel={() => setCreating(false)}
+          onDone={(g) => {
+            setGoals((prev) => [g, ...prev]);
+            setCreating(false);
+          }}
+        />
+      )}
+
+      <div className="space-y-3">
+        {goals.length === 0 && !creating ? (
+          <div className="bg-slate-900/70 border border-slate-800 rounded-xl p-8 text-center">
+            <Target className="w-16 h-16 mx-auto text-slate-600 mb-4" />
+            <h3 className="text-lg font-medium text-white mb-1">Nenhuma meta cadastrada</h3>
+            <p className="text-slate-400 text-sm mb-4">Defina objetivos e acompanhe seu progresso</p>
+            <button
+              type="button"
+              onClick={() => setCreating(true)}
+              className="text-indigo-400 hover:underline text-sm"
+            >
+              Criar primeira meta
+            </button>
+          </div>
+        ) : (
+          goals.map((goal) => (
+            <GoalItem
+              key={goal.id}
+              goal={goal}
+              onChange={(g) => setGoals((prev) => prev.map((x) => (x.id === g.id ? g : x)))}
+              onRemove={(id) => setGoals((prev) => prev.filter((x) => x.id !== id))}
+            />
+          ))
+        )}
+      </div>
+    </>
+  );
+}

@@ -1,0 +1,9 @@
+node_modules/
+.next/
+dist/
+build/
+playwright-report/
+test-results/
+*.log
+package-lock.json
+prisma/migrations/

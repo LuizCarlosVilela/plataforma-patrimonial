@@ -1,158 +1,156 @@
+import { Suspense } from "react";
+import { ArrowUpRight, ArrowDownRight, ArrowLeftRight } from "lucide-react";
 import { getPrisma } from "@/lib/prisma";
-import { getAccounts } from "@/server/actions/accounts";
-import { Plus, ArrowUpRight, ArrowDownRight, Filter, Calendar } from "lucide-react";
 import { formatBRL } from "@/lib/utils";
+import { requireUser } from "@/server/auth/session";
+import { getTransactions, type TransactionTypeFilter, type TransactionItem } from "@/server/queries/transactions";
+import { TransactionsToolbar } from "@/components/transactions/transactions-toolbar";
+import { TransactionsPagination } from "@/components/transactions/transactions-pagination";
 
-export default async function TransactionsPage() {
+type SearchParams = Record<string, string | string[] | undefined>;
+
+function one(v: string | string[] | undefined): string {
+  return (Array.isArray(v) ? v[0] : v) ?? "";
+}
+
+const TYPES: readonly string[] = ["INCOME", "EXPENSE", "TRANSFER"];
+
+function signed(tx: TransactionItem): number {
+  if (tx.type === "TRANSFER") return 0;
+  return tx.type === "INCOME" ? tx.amount : -tx.amount;
+}
+
+export default async function TransactionsPage({ searchParams }: { searchParams: Promise<SearchParams> }) {
+  const user = await requireUser();
+  const sp = await searchParams;
+
+  const typeRaw = one(sp.type);
+  const type = TYPES.includes(typeRaw) ? (typeRaw as TransactionTypeFilter) : undefined;
+  const filters = {
+    type: type ?? "",
+    accountId: one(sp.accountId),
+    q: one(sp.q),
+    from: one(sp.from),
+    to: one(sp.to),
+  };
+  const pageNum = parseInt(one(sp.page), 10);
+
   const prisma = getPrisma();
-  const demoUserEmail = "cliente@demo.com.br";
-  const user = await prisma.user.findUnique({ where: { email: demoUserEmail } });
+  const [accounts, categories, result] = await Promise.all([
+    prisma.account.findMany({
+      where: { userId: user.id },
+      select: { id: true, name: true, type: true, color: true, icon: true },
+      orderBy: { name: "asc" },
+    }),
+    prisma.category.findMany({
+      where: { OR: [{ userId: null }, { userId: user.id }] },
+      select: { id: true, name: true, icon: true, color: true },
+      orderBy: { name: "asc" },
+    }),
+    getTransactions({
+      userId: user.id,
+      type,
+      accountId: filters.accountId || undefined,
+      q: filters.q || undefined,
+      from: filters.from || undefined,
+      to: filters.to || undefined,
+      page: Number.isFinite(pageNum) ? pageNum : 1,
+      pageSize: 20,
+    }),
+  ]);
 
-  if (!user) {
-    return (
-      <div className="p-4 text-center text-slate-400">
-        <p>Usuário demo não encontrado.</p>
-      </div>
-    );
+  const groups = new Map<string, TransactionItem[]>();
+  for (const tx of result.items) {
+    const key = new Date(tx.date).toLocaleDateString("pt-BR", {
+      weekday: "long",
+      day: "numeric",
+      month: "long",
+      year: "numeric",
+      timeZone: "UTC",
+    });
+    const list = groups.get(key);
+    if (list) list.push(tx);
+    else groups.set(key, [tx]);
   }
 
-  const accounts = await getAccounts(user.id);
-
-  // Mock transactions for demo since server action is not yet available
-  const mockTransactions = [
-    {
-      id: "tx-1",
-      account: { name: "Nubank Conta", color: "#820AD1", type: "CHECKING" },
-      category: { name: "Alimentação", icon: "Utensils", color: "#F97316" },
-      type: "EXPENSE",
-      amount: "85.00",
-      description: "Supermercado",
-      date: "2025-01-15T14:30:00.000Z",
-      notes: null,
-    },
-    {
-      id: "tx-2",
-      account: { name: "Cartão XP Visa Infinite", color: "#1E1E1E", type: "CREDIT_CARD" },
-      category: { name: "Transporte", icon: "Car", color: "#EAB308" },
-      type: "EXPENSE",
-      amount: "45.50",
-      description: "Uber para o trabalho",
-      date: "2025-01-14T09:15:00.000Z",
-      notes: null,
-    },
-    {
-      id: "tx-3",
-      account: { name: "Nubank Conta", color: "#820AD1", type: "CHECKING" },
-      category: { name: "Salário & Renda", icon: "Wallet", color: "#10B981" },
-      type: "INCOME",
-      amount: "3500.00",
-      description: "Salário - Tech Solutions Ltda",
-      date: "2025-01-10T10:00:00.000Z",
-      notes: null,
-    },
-  ];
-
-  // Use mock transactions for demo purposes
-  const transactions = mockTransactions;
-
-  // Agrupar por data
-  const groupedTransactions = transactions.reduce(
-    (acc: Record<string, typeof transactions>, _tx: typeof transactions[0]) => {
-      const dateKey = new Date(_tx.date).toLocaleDateString("pt-BR", {
-        weekday: "long",
-        day: "numeric",
-        month: "long",
-      });
-      if (!acc[dateKey]) acc[dateKey] = [];
-      acc[dateKey].push(_tx);
-      return acc;
-    },
-    {} as Record<string, typeof transactions>
-  );
+  const hasFilters = Boolean(filters.type || filters.accountId || filters.q || filters.from || filters.to);
 
   return (
     <>
-      <div className="flex items-center justify-between mb-6">
-        <h1 className="text-xl font-bold text-white">Extrato</h1>
-        <button className="flex items-center gap-2 bg-indigo-600 hover:bg-indigo-500 text-white py-2 px-4 rounded-xl font-medium text-sm">
-          <Plus className="w-4 h-4" />
-          Nova Transação
-        </button>
-      </div>
+      <TransactionsToolbar filters={filters} accounts={accounts} categories={categories} />
 
-      <div className="flex items-center gap-2 mb-4">
-        <button className="flex-1 flex items-center justify-center gap-2 bg-slate-900 border border-slate-800 hover:bg-slate-800 text-slate-200 py-2 rounded-xl font-medium text-sm">
-          <Filter className="w-4 h-4" />
-          Filtrar
-        </button>
-        <button className="flex-1 flex items-center justify-center gap-2 bg-slate-900 border border-slate-800 hover:bg-slate-800 text-slate-200 py-2 rounded-xl font-medium text-sm">
-          <Calendar className="w-4 h-4" />
-          Período
-        </button>
-      </div>
-
-      {Object.keys(groupedTransactions).length === 0 ? (
-        <div className="bg-slate-900/70 border border-slate-800 rounded-xl p-8 text-center">
+      {result.total === 0 ? (
+        <div
+          className="bg-slate-900/70 border border-slate-800 rounded-xl p-8 text-center"
+          data-testid="tx-empty"
+        >
           <ArrowUpRight className="w-16 h-16 mx-auto text-slate-600 mb-4" />
           <h3 className="text-lg font-medium text-white mb-1">Nenhuma transação encontrada</h3>
-          <p className="text-slate-400 text-sm mb-4">Comece registrando suas despesas e receitas</p>
-          <button className="text-indigo-400 hover:underline text-sm">Registrar primeira transação</button>
+          <p className="text-slate-400 text-sm">
+            {hasFilters
+              ? "Ajuste os filtros para ver outros resultados."
+              : accounts.length === 0
+                ? "Cadastre uma conta e comece a registrar suas despesas e receitas."
+                : "Comece registrando suas despesas e receitas."}
+          </p>
         </div>
       ) : (
         <div className="space-y-6">
-          {Object.entries(groupedTransactions).map(([date, txs]: [string, typeof transactions]) => {
-            const dayTotal = txs.reduce(
-              (sum: number, tx: typeof transactions[0]): number => {
-                const amount = Number(tx.amount);
-                return tx.type === "INCOME" ? sum + amount : sum - amount;
-              },
-              0
-            );
-
+          {Array.from(groups.entries()).map(([date, txs]) => {
+            const dayTotal = txs.reduce((sum, tx) => sum + signed(tx), 0);
             return (
               <div key={date} className="space-y-2">
-                <div className="flex items-center justify-between">
+                <div className="flex items-center justify-between gap-2">
                   <span className="text-sm font-medium text-slate-300 capitalize">{date}</span>
                   <span className={`text-sm font-semibold ${dayTotal >= 0 ? "text-emerald-400" : "text-rose-400"}`}>
-                    {dayTotal >= 0 ? "+" : ""}{formatBRL(dayTotal)}
+                    {dayTotal > 0 ? "+" : ""}
+                    {formatBRL(dayTotal)}
                   </span>
                 </div>
                 <div className="space-y-1">
-                  {txs.map((tx: typeof transactions[0]) => (
+                  {txs.map((tx) => (
                     <div
                       key={tx.id}
-                      className="flex items-center justify-between bg-slate-900/70 border border-slate-800 rounded-xl p-3"
+                      data-testid="tx-row"
+                      className="flex items-center justify-between gap-3 bg-slate-900/70 border border-slate-800 rounded-xl p-3"
                     >
-                      <div className="flex items-center gap-3">
+                      <div className="flex items-center gap-3 min-w-0">
                         <div
-                          className={`
-                            w-10 h-10 rounded-xl flex items-center justify-center text-white text-sm
-                            ${tx.type === "INCOME" ? "bg-emerald-500/20 text-emerald-400" : "bg-rose-500/20 text-rose-500"}
-                          `}
+                          className={`w-10 h-10 shrink-0 rounded-xl flex items-center justify-center ${
+                            tx.type === "INCOME"
+                              ? "bg-emerald-500/20 text-emerald-400"
+                              : tx.type === "EXPENSE"
+                                ? "bg-rose-500/20 text-rose-500"
+                                : "bg-slate-500/20 text-slate-300"
+                          }`}
                         >
-                          {tx.type === "INCOME" ? <ArrowDownRight className="w-5 h-5" /> : <ArrowUpRight className="w-5 h-5" />}
+                          {tx.type === "INCOME" ? (
+                            <ArrowDownRight className="w-5 h-5" />
+                          ) : tx.type === "EXPENSE" ? (
+                            <ArrowUpRight className="w-5 h-5" />
+                          ) : (
+                            <ArrowLeftRight className="w-5 h-5" />
+                          )}
                         </div>
-                        <div>
-                          <p className="text-sm font-medium text-white">{tx.description}</p>
-                          <p className="text-xs text-slate-400 flex items-center gap-1">
+                        <div className="min-w-0">
+                          <p className="text-sm font-medium text-white truncate">{tx.description}</p>
+                          <p className="text-xs text-slate-400 truncate">
                             {tx.account.name}
-                            {tx.category && (
-                              <>
-                                <span>•</span>
-                                {tx.category.icon && <span className="text-emerald-400">◆</span>}
-                                {tx.category.name}
-                              </>
-                            )}
+                            {tx.category ? ` • ${tx.category.name}` : ""}
                           </p>
                         </div>
                       </div>
                       <span
-                        className={`
-                          text-sm font-semibold
-                          ${tx.type === "INCOME" ? "text-emerald-400" : "text-rose-400"}
-                        `}
+                        className={`text-sm font-semibold shrink-0 ${
+                          tx.type === "INCOME"
+                            ? "text-emerald-400"
+                            : tx.type === "EXPENSE"
+                              ? "text-rose-400"
+                              : "text-slate-300"
+                        }`}
                       >
-                        {tx.type === "INCOME" ? "+" : "-"}{formatBRL(Number(tx.amount))}
+                        {tx.type === "INCOME" ? "+" : tx.type === "EXPENSE" ? "-" : ""}
+                        {formatBRL(tx.amount)}
                       </span>
                     </div>
                   ))}
@@ -161,6 +159,12 @@ export default async function TransactionsPage() {
             );
           })}
         </div>
+      )}
+
+      {result.total > 0 && (
+        <Suspense fallback={null}>
+          <TransactionsPagination page={result.page} totalPages={result.totalPages} total={result.total} />
+        </Suspense>
       )}
     </>
   );

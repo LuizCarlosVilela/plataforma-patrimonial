@@ -1,0 +1,173 @@
+"use client";
+
+import { useState, useTransition } from "react";
+import { CreditCard, Pencil, Plus, Trash2 } from "lucide-react";
+import { deleteAccount, type AccountDTO } from "@/server/actions/accounts";
+import { formatBRL } from "@/lib/utils";
+import { AccountForm, ACCOUNT_TYPE_LABELS } from "./account-form";
+
+export function AccountsManager({ initialAccounts }: { initialAccounts: AccountDTO[] }) {
+  const [accounts, setAccounts] = useState<AccountDTO[]>(initialAccounts);
+  const [creating, setCreating] = useState(false);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [confirmId, setConfirmId] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [pending, startTransition] = useTransition();
+
+  function handleDelete(id: string) {
+    setError(null);
+    startTransition(async () => {
+      const res = await deleteAccount(id);
+      if (res.ok) {
+        setAccounts((prev) => prev.filter((a) => a.id !== id));
+        setConfirmId(null);
+      } else {
+        setError(res.error);
+      }
+    });
+  }
+
+  return (
+    <>
+      <div className="flex items-center justify-between mb-6 gap-2">
+        <h1 className="text-xl font-bold text-white">Minhas Contas</h1>
+        <button
+          type="button"
+          data-testid="account-new"
+          onClick={() => {
+            setCreating(true);
+            setEditingId(null);
+          }}
+          className="flex items-center gap-2 bg-indigo-600 hover:bg-indigo-500 text-white py-2 px-4 rounded-xl font-medium text-sm"
+        >
+          <Plus className="w-4 h-4" />
+          Nova Conta
+        </button>
+      </div>
+
+      {error && (
+        <p role="alert" className="mb-3 text-sm text-rose-400">
+          {error}
+        </p>
+      )}
+
+      {creating && (
+        <div className="mb-4">
+          <AccountForm
+            onCancel={() => setCreating(false)}
+            onDone={(account) => {
+              setAccounts((prev) => [account, ...prev]);
+              setCreating(false);
+            }}
+          />
+        </div>
+      )}
+
+      <div className="space-y-3">
+        {accounts.length === 0 && !creating ? (
+          <div className="bg-slate-900/70 border border-slate-800 rounded-xl p-8 text-center">
+            <CreditCard className="w-16 h-16 mx-auto text-slate-600 mb-4" />
+            <h3 className="text-lg font-medium text-white mb-1">Nenhuma conta cadastrada</h3>
+            <p className="text-slate-400 text-sm mb-4">
+              Adicione suas contas para começar a controlar seu patrimônio
+            </p>
+            <button
+              type="button"
+              onClick={() => setCreating(true)}
+              className="text-indigo-400 hover:underline text-sm"
+            >
+              Adicionar primeira conta
+            </button>
+          </div>
+        ) : (
+          accounts.map((account) =>
+            editingId === account.id ? (
+              <AccountForm
+                key={account.id}
+                account={account}
+                onCancel={() => setEditingId(null)}
+                onDone={(updated) => {
+                  setAccounts((prev) => prev.map((a) => (a.id === updated.id ? updated : a)));
+                  setEditingId(null);
+                }}
+              />
+            ) : (
+              <div
+                key={account.id}
+                data-testid="account-item"
+                className="bg-slate-900/70 border border-slate-800 rounded-xl p-4 flex flex-wrap items-center justify-between gap-3"
+              >
+                <div className="flex items-center gap-3 min-w-0">
+                  <div className="w-10 h-10 shrink-0 rounded-xl bg-indigo-600 flex items-center justify-center text-white">
+                    <CreditCard className="w-5 h-5" />
+                  </div>
+                  <div className="min-w-0">
+                    <p className="font-medium text-white truncate">{account.name}</p>
+                    <p className="text-xs text-slate-400">{ACCOUNT_TYPE_LABELS[account.type]}</p>
+                  </div>
+                </div>
+                <div className="flex items-center gap-3 ml-auto">
+                  <span
+                    className={`font-semibold ${
+                      account.type === "CREDIT_CARD" || account.currentBalance < 0
+                        ? "text-rose-400"
+                        : "text-emerald-400"
+                    }`}
+                  >
+                    {formatBRL(account.currentBalance)}
+                  </span>
+                  {confirmId === account.id ? (
+                    <span className="flex items-center gap-2 text-sm">
+                      <span className="text-slate-300">Excluir?</span>
+                      <button
+                        type="button"
+                        data-testid="account-delete-confirm"
+                        disabled={pending}
+                        onClick={() => handleDelete(account.id)}
+                        className="px-2 py-1 rounded-lg bg-rose-600 hover:bg-rose-500 text-white disabled:opacity-60"
+                      >
+                        {pending ? "Excluindo..." : "Confirmar"}
+                      </button>
+                      <button
+                        type="button"
+                        disabled={pending}
+                        onClick={() => setConfirmId(null)}
+                        className="px-2 py-1 text-slate-300 hover:text-white"
+                      >
+                        Cancelar
+                      </button>
+                    </span>
+                  ) : (
+                    <>
+                      <button
+                        type="button"
+                        aria-label={`Editar ${account.name}`}
+                        data-testid="account-edit"
+                        onClick={() => {
+                          setEditingId(account.id);
+                          setCreating(false);
+                        }}
+                        className="p-2 text-slate-400 hover:text-white"
+                      >
+                        <Pencil className="w-4 h-4" />
+                      </button>
+                      <button
+                        type="button"
+                        aria-label={`Excluir ${account.name}`}
+                        data-testid="account-delete"
+                        onClick={() => setConfirmId(account.id)}
+                        className="p-2 text-slate-400 hover:text-rose-400"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    </>
+                  )}
+                </div>
+              </div>
+            )
+          )
+        )}
+      </div>
+    </>
+  );
+}

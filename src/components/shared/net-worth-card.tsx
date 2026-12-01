@@ -26,7 +26,7 @@ export function NetWorthCard({ netWorth, totalAssets, totalLiabilities, classNam
       <span className="text-xs font-semibold text-slate-400 uppercase tracking-wider">
         Patrimônio Líquido
       </span>
-      <h2 className={cn("text-3xl font-extrabold mt-1 mb-4", isPositive ? "text-emerald-400" : "text-rose-400")}>
+      <h2 data-testid="net-worth" className={cn("text-3xl font-extrabold mt-1 mb-4", isPositive ? "text-emerald-400" : "text-rose-400")}>
         {formatBRL(netWorth)}
       </h2>
 
