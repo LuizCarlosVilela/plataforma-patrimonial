@@ -1,60 +1,74 @@
-"use server";
-
 import { getPrisma } from "@/lib/prisma";
 
-// Account types defined locally (matching Prisma schema)
-type AccountType = 'CHECKING' | 'SAVINGS' | 'CREDIT_CARD' | 'INVESTMENT' | 'CASH' | 'OTHER';
+export type DashboardGoalStatus = "IN_PROGRESS" | "COMPLETED" | "PAUSED";
 
-export async function getDashboardData(userId: string) {
+export interface DashboardData {
+  netWorth: number;
+  totalAssets: number;
+  totalLiabilities: number;
+  accountsCount: number;
+  goals: Array<{
+    id: string;
+    title: string;
+    currentAmount: number;
+    targetAmount: number;
+    targetDate: string | null;
+    status: DashboardGoalStatus;
+    categoryTag: string | null;
+  }>;
+  recentTransactions: Array<{
+    id: string;
+    type: "INCOME" | "EXPENSE" | "TRANSFER";
+    amount: number;
+    description: string;
+    date: string;
+    accountName: string;
+  }>;
+}
+
+export async function getDashboardData(userId: string): Promise<DashboardData> {
   const prisma = getPrisma();
-  const accounts = await prisma.account.findMany({
-    where: { userId },
-  });
 
-  const goals = await prisma.goal.findMany({
-    where: { userId },
-    orderBy: { createdAt: "desc" },
-    take: 3,
-  });
+  const [accounts, goals, recent] = await Promise.all([
+    prisma.account.findMany({ where: { userId }, select: { type: true, currentBalance: true } }),
+    prisma.goal.findMany({ where: { userId }, orderBy: { createdAt: "desc" }, take: 3 }),
+    prisma.transaction.findMany({
+      where: { account: { userId } },
+      include: { account: { select: { name: true } } },
+      orderBy: [{ date: "desc" }, { createdAt: "desc" }],
+      take: 5,
+    }),
+  ]);
 
-  const goalsWithProgress = goals.map((goal: { id: string; currentAmount: string; targetAmount: string; status: string }) => ({
-    ...goal,
-    currentAmount: Number(goal.currentAmount),
-    targetAmount: Number(goal.targetAmount),
-    progress: Math.min(Math.round((Number(goal.currentAmount) / Number(goal.targetAmount)) * 100), 100),
-  }));
-
-  const recentTransactions = await prisma.transaction.findMany({
-    where: { account: { userId } },
-    include: {
-      account: { select: { name: true, color: true } },
-      category: { select: { name: true, icon: true, color: true } },
-    },
-    orderBy: { date: "desc" },
-    take: 5,
-  });
-
-  // Cálculo de Patrimônio Líquido
   let assets = 0;
   let liabilities = 0;
-
   for (const acc of accounts) {
     const balance = Number(acc.currentBalance);
-    if (acc.type === 'CREDIT_CARD') {
-      liabilities += balance;
-    } else {
-      assets += balance;
-    }
+    if (acc.type === "CREDIT_CARD") liabilities += balance;
+    else assets += balance;
   }
 
-  const netWorth = assets - liabilities;
-
   return {
-    netWorth,
+    netWorth: assets - liabilities,
     totalAssets: assets,
     totalLiabilities: liabilities,
-    accounts,
-    goals: goalsWithProgress,
-    recentTransactions,
+    accountsCount: accounts.length,
+    goals: goals.map((g) => ({
+      id: g.id,
+      title: g.title,
+      currentAmount: Number(g.currentAmount),
+      targetAmount: Number(g.targetAmount),
+      targetDate: g.targetDate ? g.targetDate.toISOString() : null,
+      status: g.status,
+      categoryTag: g.categoryTag,
+    })),
+    recentTransactions: recent.map((t) => ({
+      id: t.id,
+      type: t.type,
+      amount: Number(t.amount),
+      description: t.description,
+      date: t.date.toISOString(),
+      accountName: t.account.name,
+    })),
   };
 }

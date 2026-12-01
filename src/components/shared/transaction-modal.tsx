@@ -35,7 +35,7 @@ interface TransactionModalProps {
   categories: Array<{ id: string; name: string; icon?: string | null; color?: string | null }>;
 }
 
-export function TransactionModal({ isOpen, onClose, userId }: TransactionModalProps) {
+export function TransactionModal({ isOpen, onClose, accounts, categories }: TransactionModalProps) {
   const [type, setType] = useState<"INCOME" | "EXPENSE">("EXPENSE");
   const [amount, setAmount] = useState("");
   const [description, setDescription] = useState("");
@@ -69,7 +69,7 @@ export function TransactionModal({ isOpen, onClose, userId }: TransactionModalPr
       onClose();
       resetForm();
     } catch (err) {
-      setError("Erro ao criar transação. Tente novamente.");
+      setError(err instanceof Error && err.message ? err.message : "Erro ao criar transação. Tente novamente.");
       console.error(err);
     } finally {
       setIsLoading(false);
@@ -143,6 +143,7 @@ export function TransactionModal({ isOpen, onClose, userId }: TransactionModalPr
               type="number"
               step="0.01"
               min="0.01"
+              data-testid="tx-amount"
               value={amount}
               onChange={(e) => setAmount(e.target.value)}
               className="w-full bg-slate-900 border border-slate-700 rounded-xl px-4 py-3 text-white placeholder-slate-500 focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500"
@@ -156,6 +157,7 @@ export function TransactionModal({ isOpen, onClose, userId }: TransactionModalPr
             <label className="block text-xs font-medium text-slate-400 mb-2">Descrição</label>
             <input
               type="text"
+              data-testid="tx-description"
               value={description}
               onChange={(e) => setDescription(e.target.value)}
               className="w-full bg-slate-900 border border-slate-700 rounded-xl px-4 py-3 text-white placeholder-slate-500 focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500"
@@ -168,6 +170,7 @@ export function TransactionModal({ isOpen, onClose, userId }: TransactionModalPr
           <div>
             <label className="block text-xs font-medium text-slate-400 mb-2">Conta</label>
             <select
+              data-testid="tx-account"
               value={accountId}
               onChange={(e) => setAccountId(e.target.value)}
               className="w-full bg-slate-900 border border-slate-700 rounded-xl px-4 py-3 text-white focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500"
@@ -232,6 +235,7 @@ export function TransactionModal({ isOpen, onClose, userId }: TransactionModalPr
           {/* Botão Submit */}
           <button
             type="submit"
+            data-testid="tx-save"
             disabled={isLoading}
             className="w-full bg-indigo-600 hover:bg-indigo-500 disabled:bg-indigo-600/50 disabled:cursor-not-allowed text-white py-3 rounded-xl font-medium text-sm transition-colors"
           >

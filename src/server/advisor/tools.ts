@@ -1,0 +1,174 @@
+import { prisma } from "@/lib/prisma";
+
+/**
+ * Ferramentas do Advisor. TODAS são escopadas pelo userId da sessão
+ * (nunca por id vindo do modelo).
+ */
+
+export type ToolDef = {
+  type: "function";
+  function: { name: string; description: string; parameters: Record<string, unknown> };
+};
+
+export const TOOL_DEFS: ToolDef[] = [
+  {
+    type: "function",
+    function: {
+      name: "get_net_worth",
+      description: "Patrimônio líquido, total de ativos e passivos (cartões de crédito) do cliente.",
+      parameters: { type: "object", properties: {}, additionalProperties: false },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "list_accounts",
+      description: "Lista as contas do cliente com tipo, saldo atual e última sincronização.",
+      parameters: { type: "object", properties: {}, additionalProperties: false },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "query_transactions",
+      description:
+        "Consulta transações do cliente em um período, com filtros opcionais, e retorna totais por categoria.",
+      parameters: {
+        type: "object",
+        properties: {
+          from: { type: "string", description: "Data inicial YYYY-MM-DD" },
+          to: { type: "string", description: "Data final YYYY-MM-DD" },
+          type: { type: "string", enum: ["INCOME", "EXPENSE", "TRANSFER"] },
+          category: { type: "string", description: "Trecho do nome da categoria" },
+          limit: { type: "integer", minimum: 1, maximum: 50 },
+        },
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "get_goals",
+      description: "Metas financeiras do cliente com progresso e prazo.",
+      parameters: { type: "object", properties: {}, additionalProperties: false },
+    },
+  },
+];
+
+const num = (v: unknown) => Number(v);
+const isDate = (s: unknown): s is string => typeof s === "string" && /^\d{4}-\d{2}-\d{2}$/.test(s);
+
+async function getNetWorth(userId: string) {
+  const accounts = await prisma.account.findMany({ where: { userId } });
+  let assets = 0;
+  let liabilities = 0;
+  for (const a of accounts) {
+    const b = num(a.currentBalance);
+    if (a.type === "CREDIT_CARD") liabilities += b;
+    else assets += b;
+  }
+  return { netWorth: assets - liabilities, totalAssets: assets, totalLiabilities: liabilities, currency: "BRL" };
+}
+
+async function listAccounts(userId: string) {
+  const accounts = await prisma.account.findMany({ where: { userId }, orderBy: { name: "asc" } });
+  return accounts.map((a) => ({
+    name: a.name,
+    type: a.type,
+    balance: num(a.currentBalance),
+    currency: a.currency,
+    lastSyncedAt: a.lastSyncedAt,
+    source: a.openFinanceItemId ? "open_finance" : "manual",
+  }));
+}
+
+async function queryTransactions(userId: string, args: Record<string, unknown>) {
+  const now = new Date();
+  const from = isDate(args.from) ? new Date(args.from) : new Date(now.getFullYear(), now.getMonth(), 1);
+  const to = isDate(args.to) ? new Date(args.to) : now;
+  const type = ["INCOME", "EXPENSE", "TRANSFER"].includes(String(args.type)) ? (args.type as "INCOME" | "EXPENSE" | "TRANSFER") : undefined;
+  const category = typeof args.category === "string" && args.category.trim() ? args.category.trim().slice(0, 60) : undefined;
+  const limit = Math.min(Math.max(Number(args.limit) || 10, 1), 50);
+
+  const where = {
+    account: { userId },
+    date: { gte: from, lte: to },
+    ...(type ? { type } : {}),
+    ...(category ? { category: { name: { contains: category, mode: "insensitive" as const } } } : {}),
+  };
+
+  const [rows, all] = await Promise.all([
+    prisma.transaction.findMany({
+      where,
+      include: { category: { select: { name: true } }, account: { select: { name: true } } },
+      orderBy: { date: "desc" },
+      take: limit,
+    }),
+    prisma.transaction.findMany({
+      where,
+      select: { type: true, amount: true, category: { select: { name: true } } },
+      take: 2000,
+    }),
+  ]);
+
+  const byCategory: Record<string, number> = {};
+  let income = 0;
+  let expense = 0;
+  for (const t of all) {
+    const v = num(t.amount);
+    if (t.type === "INCOME") income += v;
+    else if (t.type === "EXPENSE") expense += v;
+    const key = t.category?.name ?? "Sem categoria";
+    if (t.type === "EXPENSE") byCategory[key] = (byCategory[key] ?? 0) + v;
+  }
+
+  return {
+    period: { from: from.toISOString().slice(0, 10), to: to.toISOString().slice(0, 10) },
+    totals: { income, expense, balance: income - expense, count: all.length },
+    expensesByCategory: Object.entries(byCategory)
+      .sort((a, b) => b[1] - a[1])
+      .map(([category, total]) => ({ category, total })),
+    transactions: rows.map((t) => ({
+      date: t.date.toISOString().slice(0, 10),
+      description: t.description,
+      type: t.type,
+      amount: num(t.amount),
+      category: t.category?.name ?? null,
+      account: t.account.name,
+    })),
+  };
+}
+
+async function getGoals(userId: string) {
+  const goals = await prisma.goal.findMany({ where: { userId }, orderBy: { createdAt: "desc" } });
+  return goals.map((g) => {
+    const target = num(g.targetAmount);
+    const current = num(g.currentAmount);
+    return {
+      title: g.title,
+      status: g.status,
+      targetAmount: target,
+      currentAmount: current,
+      remaining: Math.max(target - current, 0),
+      progress: target > 0 ? Math.min(Math.round((current / target) * 100), 100) : 0,
+      targetDate: g.targetDate ? g.targetDate.toISOString().slice(0, 10) : null,
+    };
+  });
+}
+
+export async function executeTool(name: string, rawArgs: unknown, userId: string): Promise<unknown> {
+  const args = rawArgs && typeof rawArgs === "object" ? (rawArgs as Record<string, unknown>) : {};
+  switch (name) {
+    case "get_net_worth":
+      return getNetWorth(userId);
+    case "list_accounts":
+      return listAccounts(userId);
+    case "query_transactions":
+      return queryTransactions(userId, args);
+    case "get_goals":
+      return getGoals(userId);
+    default:
+      return { error: `Ferramenta desconhecida: ${name}` };
+  }
+}

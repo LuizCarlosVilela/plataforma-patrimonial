@@ -7,7 +7,7 @@ interface GoalProgressCardProps {
   title: string;
   currentAmount: number;
   targetAmount: number;
-  targetDate?: Date | null;
+  targetDate?: Date | string | null;
   status: "IN_PROGRESS" | "COMPLETED" | "PAUSED";
   categoryTag?: string | null;
   className?: string;
@@ -26,7 +26,7 @@ export function GoalProgressCard({
   const formatBRL = (val: number) =>
     new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(val);
 
-  const progress = Math.min(Math.round((currentAmount / targetAmount) * 100), 100);
+  const progress = Math.min(Math.round((currentAmount / (targetAmount || 1)) * 100), 100);
   const isCompleted = status === "COMPLETED";
 
   const statusColors = {
@@ -37,7 +37,8 @@ export function GoalProgressCard({
 
   return (
     <div
-      key={id}
+      data-testid="dashboard-goal"
+      data-goal-id={id}
       className={cn(
         "bg-slate-900/70 border rounded-xl p-4 transition-all",
         statusColors[status],
@@ -68,7 +69,7 @@ export function GoalProgressCard({
       )}
       {targetDate && (
         <div className="mt-2 text-[11px] text-slate-500">
-          Meta para: {new Date(targetDate).toLocaleDateString("pt-BR")}
+          Meta para: {new Date(targetDate).toLocaleDateString("pt-BR", { timeZone: "UTC" })}
         </div>
       )}
     </div>

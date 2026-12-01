@@ -3,10 +3,12 @@
 import { getPrisma } from "@/lib/prisma";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
+import { requireUser } from "@/server/auth/session";
+import { balanceDelta } from "@/lib/balance";
 
 const createTransactionSchema = z.object({
-  accountId: z.string().cuid(),
-  categoryId: z.string().cuid().optional(),
+  accountId: z.string().min(1),
+  categoryId: z.string().min(1).optional(),
   type: z.enum(["INCOME", "EXPENSE", "TRANSFER"]),
   amount: z.number().positive(),
   description: z.string().min(1).max(255),
@@ -14,33 +16,41 @@ const createTransactionSchema = z.object({
   notes: z.string().optional(),
 });
 
+function revalidateAll() {
+  revalidatePath("/dashboard");
+  revalidatePath("/transactions");
+  revalidatePath("/accounts");
+}
+
 export async function createTransaction(data: z.infer<typeof createTransactionSchema>) {
+  const user = await requireUser();
   const validated = createTransactionSchema.parse(data);
   const prisma = getPrisma();
 
-  // Buscar conta para validar e atualizar saldo
-  const account = await prisma.account.findUnique({
-    where: { id: validated.accountId },
+  const account = await prisma.account.findFirst({
+    where: { id: validated.accountId, userId: user.id },
   });
-
   if (!account) {
     throw new Error("Conta não encontrada");
   }
 
-  // Calcular novo saldo baseado no tipo de transação
-  const currentBalance = Number(account.currentBalance);
-  let newBalance = currentBalance;
-
-  if (validated.type === "INCOME") {
-    newBalance += validated.amount;
-  } else if (validated.type === "EXPENSE") {
-    newBalance -= validated.amount;
+  if (validated.categoryId) {
+    const category = await prisma.category.findFirst({
+      where: {
+        id: validated.categoryId,
+        OR: [{ userId: null }, { userId: user.id }],
+      },
+      select: { id: true },
+    });
+    if (!category) {
+      throw new Error("Categoria inválida");
+    }
   }
-  // TRANSFER não altera o saldo total (sai de uma conta e entra em outra)
 
-  // Criar transação e atualizar saldo da conta em uma transação
-  const [transaction] = await prisma.$transaction([
-    prisma.transaction.create({
+  const delta = balanceDelta(account.type, validated.type, validated.amount);
+
+  const transaction = await prisma.$transaction(async (tx) => {
+    const created = await tx.transaction.create({
       data: {
         accountId: validated.accountId,
         categoryId: validated.categoryId,
@@ -50,50 +60,44 @@ export async function createTransaction(data: z.infer<typeof createTransactionSc
         date: new Date(validated.date),
         notes: validated.notes,
       },
-    }),
-    prisma.account.update({
-      where: { id: validated.accountId },
-      data: { currentBalance: newBalance },
-    }),
-  ]);
+    });
+    if (delta !== 0) {
+      await tx.account.update({
+        where: { id: validated.accountId },
+        data: { currentBalance: { increment: delta } },
+      });
+    }
+    return created;
+  });
 
-  revalidatePath("/");
-  revalidatePath("/accounts");
-  revalidatePath("/transactions");
+  revalidateAll();
 
-  return transaction;
+  return { id: transaction.id };
 }
 
 export async function deleteTransaction(id: string) {
+  const user = await requireUser();
   const prisma = getPrisma();
-  const transaction = await prisma.transaction.findUnique({
-    where: { id },
-    include: { account: true },
-  });
 
+  const transaction = await prisma.transaction.findFirst({
+    where: { id, account: { userId: user.id } },
+    include: { account: { select: { id: true, type: true } } },
+  });
   if (!transaction) {
     throw new Error("Transação não encontrada");
   }
 
-  // Reverter saldo da conta
-  const currentBalance = Number(transaction.account.currentBalance);
-  let newBalance = currentBalance;
+  const delta = -balanceDelta(transaction.account.type, transaction.type, Number(transaction.amount));
 
-  if (transaction.type === "INCOME") {
-    newBalance -= Number(transaction.amount);
-  } else if (transaction.type === "EXPENSE") {
-    newBalance += Number(transaction.amount);
-  }
+  await prisma.$transaction(async (tx) => {
+    await tx.transaction.delete({ where: { id } });
+    if (delta !== 0) {
+      await tx.account.update({
+        where: { id: transaction.accountId },
+        data: { currentBalance: { increment: delta } },
+      });
+    }
+  });
 
-  await prisma.$transaction([
-    prisma.transaction.delete({ where: { id } }),
-    prisma.account.update({
-      where: { id: transaction.accountId },
-      data: { currentBalance: newBalance },
-    }),
-  ]);
-
-  revalidatePath("/");
-  revalidatePath("/accounts");
-  revalidatePath("/transactions");
+  revalidateAll();
 }

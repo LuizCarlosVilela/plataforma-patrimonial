@@ -1,4 +1,5 @@
-export type { AccountType, TransactionType, GoalStatus, UserRole, PlanTier } from '@prisma/client'; // Re-export types from @prisma/client
+import type { AccountType, TransactionType, GoalStatus, UserRole, PlanTier } from '@prisma/client';
+export type { AccountType, TransactionType, GoalStatus, UserRole, PlanTier };
 
 export interface DashboardData {
   netWorth: number;

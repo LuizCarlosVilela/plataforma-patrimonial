@@ -1,8 +1,21 @@
-import { AccountType, UserRole, PlanTier, GoalStatus, TransactionType } from "@prisma/client";
+import { randomBytes, scrypt } from "node:crypto";
+import { PrismaPg } from "@prisma/adapter-pg";
+import { PrismaClient, AccountType, UserRole, PlanTier, GoalStatus, TransactionType } from "@prisma/client";
 
 const prisma = new PrismaClient({
+  adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL }),
   log: process.env.NODE_ENV === "development" ? ["query", "error", "warn"] : ["error"],
 });
+
+// Mesmo formato de src/server/auth/password.ts (scrypt$salt$hash), sem alias "@/" no seed.
+function hashDemoPassword(password: string): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const salt = randomBytes(16);
+    scrypt(password, salt, 64, (err, key) =>
+      err ? reject(err) : resolve(`scrypt$${salt.toString("hex")}$${key.toString("hex")}`)
+    );
+  });
+}
 
 async function main() {
   console.log("Iniciando seed...");
@@ -33,10 +46,13 @@ async function main() {
   }
 
   // 2. Criar Consultor e Cliente Demo
+  const demoPasswordHash = await hashDemoPassword("demo1234");
+
   const advisor = await prisma.user.upsert({
     where: { email: "consultor@w1.com.br" },
-    update: {},
+    update: { passwordHash: demoPasswordHash },
     create: {
+      passwordHash: demoPasswordHash,
       email: "consultor@w1.com.br",
       name: "Guilherme Consultor (W1)",
       role: UserRole.ADVISOR,
@@ -46,8 +62,9 @@ async function main() {
 
   const client = await prisma.user.upsert({
     where: { email: "cliente@demo.com.br" },
-    update: {},
+    update: { passwordHash: demoPasswordHash },
     create: {
+      passwordHash: demoPasswordHash,
       email: "cliente@demo.com.br",
       name: "João Silva",
       role: UserRole.CLIENT,
@@ -104,7 +121,6 @@ main()
   .finally(async () => {
     await prisma.$disconnect();
   });
-}
 
 // Export for manual seeding via tsx prisma/seed.ts
 export default main;

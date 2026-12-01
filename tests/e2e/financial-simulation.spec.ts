@@ -1,6 +1,8 @@
+// DESATUALIZADA: usa credenciais antigas (demo123), seletores por name/texto e fluxo pré-auth real.
+// Substituída por auth/accounts/transactions/goals/full-flow specs. Mantida (skip) apenas como referência.
 import { test, expect } from '@playwright/test';
 
-test.describe('Simulação Financeira - Compra Imóvel 1M', () => {
+test.describe.skip('Simulação Financeira - Compra Imóvel 1M', () => {
   test.beforeEach(async ({ page }) => {
     // Login como cliente demo
     await page.goto('/login');
@@ -227,7 +229,7 @@ test.describe('Simulação Financeira - Compra Imóvel 1M', () => {
   });
 });
 
-test.describe('Edge Cases e Validações', () => {
+test.describe.skip('Edge Cases e Validações', () => {
   test('Não permitir meta com valor atual maior que alvo', async ({ page }) => {
     await page.goto('/login');
     await page.fill('input[type="email"]', 'cliente@demo.com.br');

@@ -1,88 +1,155 @@
 "use server";
 
-import { getPrisma } from "@/lib/prisma";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
+import { getPrisma } from "@/lib/prisma";
+import { requireUser } from "@/server/auth/session";
 
-const prisma = getPrisma();
+export interface GoalDTO {
+  id: string;
+  title: string;
+  targetAmount: number;
+  currentAmount: number;
+  targetDate: string | null;
+  status: "IN_PROGRESS" | "COMPLETED" | "PAUSED";
+}
 
-const createGoalSchema = z.object({
-  userId: z.string().cuid(),
-  title: z.string().min(1).max(100),
-  targetAmount: z.number().positive(),
-  currentAmount: z.number().default(0),
-  targetDate: z.string().datetime().optional(),
-  categoryTag: z.string().optional(),
+export type GoalResult = { ok: true; goal: GoalDTO } | { ok: false; error: string };
+export type GoalDeleteResult = { ok: true } | { ok: false; error: string };
+
+const goalSchema = z.object({
+  title: z.string().trim().min(1, "Informe o título da meta").max(100, "Título muito longo"),
+  targetAmount: z
+    .number({ message: "Valor alvo inválido" })
+    .finite("Valor alvo inválido")
+    .positive("O valor alvo deve ser maior que zero"),
+  targetDate: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/, "Data inválida")
+    .optional()
+    .or(z.literal("")),
 });
 
-export async function createGoal(data: z.infer<typeof createGoalSchema>) {
-  const validated = createGoalSchema.parse(data);
-  const prisma = getPrisma();
-  const goal = await prisma.goal.create({
-    data: {
-      userId: validated.userId,
-      title: validated.title,
-      targetAmount: validated.targetAmount,
-      currentAmount: validated.currentAmount,
-      targetDate: validated.targetDate ? new Date(validated.targetDate) : null,
-      categoryTag: validated.categoryTag,
-    },
-  });
+export type GoalInput = z.input<typeof goalSchema>;
 
-  revalidatePath("/");
-  revalidatePath("/goals");
+const amountSchema = z
+  .number({ message: "Valor inválido" })
+  .finite("Valor inválido")
+  .positive("O valor deve ser maior que zero");
 
-  return goal;
+function toDTO(g: {
+  id: string;
+  title: string;
+  targetAmount: { toString(): string };
+  currentAmount: { toString(): string };
+  targetDate: Date | null;
+  status: "IN_PROGRESS" | "COMPLETED" | "PAUSED";
+}): GoalDTO {
+  return {
+    id: g.id,
+    title: g.title,
+    targetAmount: Number(g.targetAmount.toString()),
+    currentAmount: Number(g.currentAmount.toString()),
+    targetDate: g.targetDate ? g.targetDate.toISOString().slice(0, 10) : null,
+    status: g.status,
+  };
 }
 
-export async function updateGoal(id: string, data: Partial<z.infer<typeof createGoalSchema>>) {
-  const updateData: any = { ...data };
-  if (data.targetDate) {
-    updateData.targetDate = new Date(data.targetDate);
-  }
-  const prisma = getPrisma();
-  const goal = await prisma.goal.update({
-    where: { id },
-    data: updateData,
-  });
-
-  revalidatePath("/");
-  revalidatePath("/goals");
-
-  return goal;
-}
-
-export async function deleteGoal(id: string) {
-  await prisma.goal.delete({ where: { id } });
-
-  revalidatePath("/");
+function revalidateAll() {
+  revalidatePath("/dashboard");
   revalidatePath("/goals");
 }
 
-export async function getGoals(userId: string) {
-  return prisma.goal.findMany({
-    where: { userId },
+export async function listGoals(): Promise<GoalDTO[]> {
+  const user = await requireUser();
+  const rows = await getPrisma().goal.findMany({
+    where: { userId: user.id },
     orderBy: { createdAt: "desc" },
   });
+  return rows.map(toDTO);
 }
 
-export async function addToGoal(goalId: string, amount: number) {
-  const goal = await prisma.goal.findUnique({ where: { id: goalId } });
-  if (!goal) throw new Error("Meta não encontrada");
+export async function createGoal(input: GoalInput): Promise<GoalResult> {
+  const user = await requireUser();
+  const parsed = goalSchema.safeParse(input);
+  if (!parsed.success) {
+    return { ok: false, error: parsed.error.issues[0]?.message ?? "Dados inválidos" };
+  }
+  try {
+    const goal = await getPrisma().goal.create({
+      data: {
+        userId: user.id,
+        title: parsed.data.title,
+        targetAmount: parsed.data.targetAmount,
+        targetDate: parsed.data.targetDate ? new Date(`${parsed.data.targetDate}T00:00:00.000Z`) : null,
+      },
+    });
+    revalidateAll();
+    return { ok: true, goal: toDTO(goal) };
+  } catch {
+    return { ok: false, error: "Não foi possível criar a meta" };
+  }
+}
 
-  const newAmount = Number(goal.currentAmount) + amount;
-  const status = newAmount >= Number(goal.targetAmount) ? "COMPLETED" : "IN_PROGRESS";
+export async function updateGoal(id: string, input: GoalInput): Promise<GoalResult> {
+  const user = await requireUser();
+  const parsed = goalSchema.safeParse(input);
+  if (!parsed.success) {
+    return { ok: false, error: parsed.error.issues[0]?.message ?? "Dados inválidos" };
+  }
+  try {
+    const result = await getPrisma().goal.updateMany({
+      where: { id, userId: user.id },
+      data: {
+        title: parsed.data.title,
+        targetAmount: parsed.data.targetAmount,
+        targetDate: parsed.data.targetDate ? new Date(`${parsed.data.targetDate}T00:00:00.000Z`) : null,
+      },
+    });
+    if (result.count === 0) return { ok: false, error: "Meta não encontrada" };
+    const goal = await getPrisma().goal.findFirst({ where: { id, userId: user.id } });
+    if (!goal) return { ok: false, error: "Meta não encontrada" };
+    revalidateAll();
+    return { ok: true, goal: toDTO(goal) };
+  } catch {
+    return { ok: false, error: "Não foi possível atualizar a meta" };
+  }
+}
 
-  const updated = await prisma.goal.update({
-    where: { id: goalId },
-    data: {
-      currentAmount: newAmount,
-      status,
-    },
-  });
+export async function deleteGoal(id: string): Promise<GoalDeleteResult> {
+  const user = await requireUser();
+  try {
+    const result = await getPrisma().goal.deleteMany({ where: { id, userId: user.id } });
+    if (result.count === 0) return { ok: false, error: "Meta não encontrada" };
+    revalidateAll();
+    return { ok: true };
+  } catch {
+    return { ok: false, error: "Não foi possível excluir a meta" };
+  }
+}
 
-  revalidatePath("/");
-  revalidatePath("/goals");
-
-  return updated;
+export async function addToGoal(id: string, amount: number): Promise<GoalResult> {
+  const user = await requireUser();
+  const parsed = amountSchema.safeParse(amount);
+  if (!parsed.success) {
+    return { ok: false, error: parsed.error.issues[0]?.message ?? "Valor inválido" };
+  }
+  try {
+    const prisma = getPrisma();
+    const goal = await prisma.goal.findFirst({ where: { id, userId: user.id } });
+    if (!goal) return { ok: false, error: "Meta não encontrada" };
+    const newAmount = Number(goal.currentAmount.toString()) + parsed.data;
+    const status = newAmount >= Number(goal.targetAmount.toString()) ? "COMPLETED" : "IN_PROGRESS";
+    const result = await prisma.goal.updateMany({
+      where: { id, userId: user.id },
+      data: { currentAmount: newAmount, status },
+    });
+    if (result.count === 0) return { ok: false, error: "Meta não encontrada" };
+    const updated = await prisma.goal.findFirst({ where: { id, userId: user.id } });
+    if (!updated) return { ok: false, error: "Meta não encontrada" };
+    revalidateAll();
+    return { ok: true, goal: toDTO(updated) };
+  } catch {
+    return { ok: false, error: "Não foi possível registrar o aporte" };
+  }
 }

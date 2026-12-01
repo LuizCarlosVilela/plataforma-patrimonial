@@ -14,7 +14,6 @@ export default async function AdvisorDashboardPage() {
         include: {
           accounts: true,
           goals: true,
-          _count: { select: { transactions: true } },
         },
       },
     },
@@ -34,13 +33,13 @@ export default async function AdvisorDashboardPage() {
   // Calcular totais
   const totalClients = clients.length;
   const totalNetWorth = clients.reduce(
-    (sum: number, client: { accounts: Array<{ type: string; currentBalance: string }> }) => {
+    (sum: number, client: { accounts: Array<{ type: string; currentBalance: string | { toString(): string } }> }) => {
       const assets = client.accounts
-        .filter((a): a is { type: string; currentBalance: string } => a.type !== "CREDIT_CARD")
-        .reduce((s: number, a: { type: string; currentBalance: string }): number => s + Number(a.currentBalance), 0 as number);
+        .filter((a): a is { type: string; currentBalance: string | { toString(): string } } => a.type !== "CREDIT_CARD")
+        .reduce((s: number, a: { type: string; currentBalance: string | { toString(): string } }): number => s + Number(a.currentBalance), 0 as number);
       const liabilities = client.accounts
-        .filter((a): a is { type: string; currentBalance: string } => a.type === "CREDIT_CARD")
-        .reduce((s: number, a: { type: string; currentBalance: string }): number => s + Number(a.currentBalance), 0 as number);
+        .filter((a): a is { type: string; currentBalance: string | { toString(): string } } => a.type === "CREDIT_CARD")
+        .reduce((s: number, a: { type: string; currentBalance: string | { toString(): string } }): number => s + Number(a.currentBalance), 0 as number);
       return sum + (assets - liabilities);
     },
     0 as number
@@ -118,13 +117,13 @@ export default async function AdvisorDashboardPage() {
               <p className="text-slate-400 text-sm">Convide seus clientes para começar a assessoria</p>
             </div>
           ) : (
-            clients.map((client: { id: string; name: string; email: string; planTier: string; accounts: Array<{ type: string; currentBalance: string }>; goals: Array<{ status: string }>; _count: { transactions: number } }) => {
+            clients.map((client: { id: string; name: string; email: string; planTier: string; accounts: Array<{ type: string; currentBalance: string | { toString(): string } }>; goals: Array<{ status: string }>; _count?: { transactions: number } }) => {
               const assets = client.accounts
-                .filter((a): a is { type: string; currentBalance: string } => a.type !== "CREDIT_CARD")
-                .reduce((s: number, a: { type: string; currentBalance: string }): number => s + Number(a.currentBalance), 0 as number);
+                .filter((a): a is { type: string; currentBalance: string | { toString(): string } } => a.type !== "CREDIT_CARD")
+                .reduce((s: number, a: { type: string; currentBalance: string | { toString(): string } }): number => s + Number(a.currentBalance), 0 as number);
               const liabilities = client.accounts
-                .filter((a): a is { type: string; currentBalance: string } => a.type === "CREDIT_CARD")
-                .reduce((s: number, a: { type: string; currentBalance: string }): number => s + Number(a.currentBalance), 0 as number);
+                .filter((a): a is { type: string; currentBalance: string | { toString(): string } } => a.type === "CREDIT_CARD")
+                .reduce((s: number, a: { type: string; currentBalance: string | { toString(): string } }): number => s + Number(a.currentBalance), 0 as number);
               const netWorth = assets - liabilities;
               const activeGoalsCount = client.goals.filter((g: { status: string }) => g.status === "IN_PROGRESS").length;
               const transactionCount = client._count?.transactions || 0;
