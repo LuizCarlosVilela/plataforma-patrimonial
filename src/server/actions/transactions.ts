@@ -5,6 +5,7 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { requireUser } from "@/server/auth/session";
 import { balanceDelta } from "@/lib/balance";
+import { nextMonthly } from "@/lib/recurrence";
 
 const createTransactionSchema = z.object({
   accountId: z.string().min(1),
@@ -14,6 +15,7 @@ const createTransactionSchema = z.object({
   description: z.string().min(1).max(255),
   date: z.string().datetime(),
   notes: z.string().optional(),
+  repeatMonthly: z.boolean().optional(),
 });
 
 function revalidateAll() {
@@ -65,6 +67,20 @@ export async function createTransaction(data: z.infer<typeof createTransactionSc
       await tx.account.update({
         where: { id: validated.accountId },
         data: { currentBalance: { increment: delta } },
+      });
+    }
+    if (validated.repeatMonthly) {
+      const date = new Date(validated.date);
+      await tx.recurringRule.create({
+        data: {
+          accountId: validated.accountId,
+          categoryId: validated.categoryId,
+          type: validated.type,
+          amount: validated.amount,
+          description: validated.description,
+          anchorDay: date.getUTCDate(),
+          nextDate: nextMonthly(date, date.getUTCDate()),
+        },
       });
     }
     return created;

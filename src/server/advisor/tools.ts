@@ -1,4 +1,6 @@
 import { prisma } from "@/lib/prisma";
+import { goalProgress } from "@/lib/goal";
+import { computeNetWorth } from "@/lib/net-worth";
 
 /**
  * Ferramentas do Advisor. TODAS são escopadas pelo userId da sessão
@@ -60,15 +62,12 @@ const num = (v: unknown) => Number(v);
 const isDate = (s: unknown): s is string => typeof s === "string" && /^\d{4}-\d{2}-\d{2}$/.test(s);
 
 async function getNetWorth(userId: string) {
-  const accounts = await prisma.account.findMany({ where: { userId } });
-  let assets = 0;
-  let liabilities = 0;
-  for (const a of accounts) {
-    const b = num(a.currentBalance);
-    if (a.type === "CREDIT_CARD") liabilities += b;
-    else assets += b;
-  }
-  return { netWorth: assets - liabilities, totalAssets: assets, totalLiabilities: liabilities, currency: "BRL" };
+  const [accounts, items] = await Promise.all([
+    prisma.account.findMany({ where: { userId } }),
+    prisma.patrimonyItem.findMany({ where: { userId } }),
+  ]);
+  const { assets, liabilities, netWorth } = computeNetWorth(accounts, items);
+  return { netWorth, totalAssets: assets, totalLiabilities: liabilities, currency: "BRL" };
 }
 
 async function listAccounts(userId: string) {
@@ -141,7 +140,12 @@ async function queryTransactions(userId: string, args: Record<string, unknown>) 
 }
 
 async function getGoals(userId: string) {
-  const goals = await prisma.goal.findMany({ where: { userId }, orderBy: { createdAt: "desc" } });
+  const rows = await prisma.goal.findMany({
+    where: { userId },
+    orderBy: { createdAt: "desc" },
+    include: { account: { select: { currentBalance: true } } },
+  });
+  const goals = rows.map((g) => ({ ...g, ...goalProgress(g) }));
   return goals.map((g) => {
     const target = num(g.targetAmount);
     const current = num(g.currentAmount);

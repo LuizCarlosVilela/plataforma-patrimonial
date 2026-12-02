@@ -52,6 +52,14 @@ model User {
   clients       User[]    @relation("AdvisorClients")
 
   accounts      Account[]
+  patrimonyItems PatrimonyItem[]
+  monthlyPlan   MonthlyPlan?
+  // Dados cadastrais opcionais (LGPD: coletados apenas se o usuário preencher)
+  cpf           String?
+  phone         String?
+  birthDate     DateTime? @map("birth_date") @db.Date
+  occupation    String?
+  maritalStatus String?   @map("marital_status")
   categories    Category[]
   goals         Goal[]
   auditLogs     AdvisorAuditLog[]
@@ -77,16 +85,30 @@ model Account {
   color             String?
   icon              String?
 
+  // Campos usados apenas quando type = CREDIT_CARD
+  creditLimit       Decimal?     @db.Decimal(15, 2) @map("credit_limit")
+  closingDay        Int?         @map("closing_day")
+  dueDay            Int?         @map("due_day")
+  brand             String?
+  bankName          String?      @map("bank_name")
+  lastFourDigits    String?      @map("last_four_digits")
+  paymentAccountId  String?      @map("payment_account_id")
+  paymentAccount    Account?     @relation("CardPaymentAccount", fields: [paymentAccountId], references: [id], onDelete: SetNull)
+  paidCards         Account[]    @relation("CardPaymentAccount")
+
   isManual          Boolean      @default(true) @map("is_manual")
   openFinanceItemId String?      @map("open_finance_item_id")
   lastSyncedAt      DateTime?    @map("last_synced_at")
 
   transactions      Transaction[]
+  goals             Goal[]
+  recurringRules    RecurringRule[]
 
   createdAt         DateTime     @default(now()) @map("created_at")
   updatedAt         DateTime     @updatedAt @map("updated_at")
 
   @@index([userId])
+  @@index([paymentAccountId])
   @@map("accounts")
 }
 
@@ -103,6 +125,7 @@ model Category {
   subCategories Category[]    @relation("SubCategories")
 
   transactions  Transaction[]
+  recurringRules RecurringRule[]
 
   createdAt     DateTime      @default(now()) @map("created_at")
   updatedAt     DateTime      @updatedAt @map("updated_at")
@@ -147,6 +170,8 @@ model Goal {
   targetDate    DateTime?   @map("target_date") @db.Date
   status        GoalStatus  @default(IN_PROGRESS)
   categoryTag   String?     @map("category_tag")
+  accountId     String?     @map("account_id")
+  account       Account?    @relation(fields: [accountId], references: [id], onDelete: SetNull)
 
   createdAt     DateTime    @default(now()) @map("created_at")
   updatedAt     DateTime    @updatedAt @map("updated_at")
@@ -191,4 +216,51 @@ model ChatMessage {
 
   @@index([conversationId, createdAt])
   @@map("chat_messages")
+}
+
+enum PatrimonyKind {
+  ASSET
+  DEBT
+}
+
+/// Bens e dívidas fora das contas (imóvel, veículo, financiamento...)
+model PatrimonyItem {
+  id        String        @id @default(cuid())
+  userId    String        @map("user_id")
+  user      User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  kind      PatrimonyKind
+  name      String
+  value     Decimal       @db.Decimal(15, 2)
+  createdAt DateTime      @default(now()) @map("created_at")
+
+  @@index([userId])
+  @@map("patrimony_items")
+}
+
+/// Metas mensais de entradas, gastos e investimentos
+model MonthlyPlan {
+  userId           String  @id @map("user_id")
+  user             User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  incomeTarget     Decimal @default(0) @db.Decimal(15, 2) @map("income_target")
+  expenseTarget    Decimal @default(0) @db.Decimal(15, 2) @map("expense_target")
+  investmentTarget Decimal @default(0) @db.Decimal(15, 2) @map("investment_target")
+
+  @@map("monthly_plans")
+}
+
+/// Lançamento mensal; materializado quando vence (ver src/server/recurring.ts)
+model RecurringRule {
+  id          String          @id @default(cuid())
+  accountId   String          @map("account_id")
+  account     Account         @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  categoryId  String?         @map("category_id")
+  category    Category?       @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  type        TransactionType
+  amount      Decimal         @db.Decimal(15, 2)
+  description String
+  anchorDay   Int             @map("anchor_day")
+  nextDate    DateTime        @map("next_date") @db.Date
+
+  @@index([accountId, nextDate])
+  @@map("recurring_rules")
 }

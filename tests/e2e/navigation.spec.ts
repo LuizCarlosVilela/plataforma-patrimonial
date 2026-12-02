@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test';
 import { collectConsoleErrors, expectNoConsoleErrors, registerAndLogin } from './helpers';
 
-const ROUTES = ['/dashboard', '/accounts', '/transactions', '/goals', '/concierge'];
+const ROUTES = ['/dashboard', '/accounts', '/transactions', '/goals', '/concierge', '/wealth', '/planning', '/reports', '/categories', '/profile', '/more'];
 
 test.describe('Navegação', () => {
   test('nenhum link interno do cliente leva a 404 (375px)', async ({ page }) => {

@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { getPrisma } from "@/lib/prisma";
 import { requireUser } from "@/server/auth/session";
+import { goalProgress } from "@/lib/goal";
 
 export interface GoalDTO {
   id: string;
@@ -12,6 +13,7 @@ export interface GoalDTO {
   currentAmount: number;
   targetDate: string | null;
   status: "IN_PROGRESS" | "COMPLETED" | "PAUSED";
+  accountName: string | null;
 }
 
 export type GoalResult = { ok: true; goal: GoalDTO } | { ok: false; error: string };
@@ -28,6 +30,7 @@ const goalSchema = z.object({
     .regex(/^\d{4}-\d{2}-\d{2}$/, "Data inválida")
     .optional()
     .or(z.literal("")),
+  accountId: z.string().optional(),
 });
 
 export type GoalInput = z.input<typeof goalSchema>;
@@ -44,14 +47,17 @@ function toDTO(g: {
   currentAmount: { toString(): string };
   targetDate: Date | null;
   status: "IN_PROGRESS" | "COMPLETED" | "PAUSED";
+  account?: { name: string; currentBalance: { toString(): string } } | null;
 }): GoalDTO {
+  const progress = goalProgress(g);
   return {
     id: g.id,
     title: g.title,
     targetAmount: Number(g.targetAmount.toString()),
-    currentAmount: Number(g.currentAmount.toString()),
+    currentAmount: progress.currentAmount,
     targetDate: g.targetDate ? g.targetDate.toISOString().slice(0, 10) : null,
-    status: g.status,
+    status: progress.status,
+    accountName: g.account?.name ?? null,
   };
 }
 
@@ -65,6 +71,7 @@ export async function listGoals(): Promise<GoalDTO[]> {
   const rows = await getPrisma().goal.findMany({
     where: { userId: user.id },
     orderBy: { createdAt: "desc" },
+    include: { account: { select: { name: true, currentBalance: true } } },
   });
   return rows.map(toDTO);
 }
@@ -75,10 +82,20 @@ export async function createGoal(input: GoalInput): Promise<GoalResult> {
   if (!parsed.success) {
     return { ok: false, error: parsed.error.issues[0]?.message ?? "Dados inválidos" };
   }
+  const accountId = parsed.data.accountId || null;
+  if (accountId) {
+    const owned = await getPrisma().account.findFirst({
+      where: { id: accountId, userId: user.id, type: { not: "CREDIT_CARD" } },
+      select: { id: true },
+    });
+    if (!owned) return { ok: false, error: "Conta inválida" };
+  }
   try {
     const goal = await getPrisma().goal.create({
+      include: { account: { select: { name: true, currentBalance: true } } },
       data: {
         userId: user.id,
+        accountId,
         title: parsed.data.title,
         targetAmount: parsed.data.targetAmount,
         targetDate: parsed.data.targetDate ? new Date(`${parsed.data.targetDate}T00:00:00.000Z`) : null,
@@ -107,7 +124,10 @@ export async function updateGoal(id: string, input: GoalInput): Promise<GoalResu
       },
     });
     if (result.count === 0) return { ok: false, error: "Meta não encontrada" };
-    const goal = await getPrisma().goal.findFirst({ where: { id, userId: user.id } });
+    const goal = await getPrisma().goal.findFirst({
+      where: { id, userId: user.id },
+      include: { account: { select: { name: true, currentBalance: true } } },
+    });
     if (!goal) return { ok: false, error: "Meta não encontrada" };
     revalidateAll();
     return { ok: true, goal: toDTO(goal) };
@@ -138,6 +158,7 @@ export async function addToGoal(id: string, amount: number): Promise<GoalResult>
     const prisma = getPrisma();
     const goal = await prisma.goal.findFirst({ where: { id, userId: user.id } });
     if (!goal) return { ok: false, error: "Meta não encontrada" };
+    if (goal.accountId) return { ok: false, error: "Esta meta acompanha o saldo de uma conta" };
     const newAmount = Number(goal.currentAmount.toString()) + parsed.data;
     const status = newAmount >= Number(goal.targetAmount.toString()) ? "COMPLETED" : "IN_PROGRESS";
     const result = await prisma.goal.updateMany({

@@ -1,7 +1,7 @@
 "use client";
 
 import { cn } from "@/lib/utils";
-import { ShieldCheck, Menu, LogOut } from "lucide-react";
+import { Menu, LogOut } from "lucide-react";
 import { logout } from "@/server/actions/auth";
 
 interface TopHeaderProps {
@@ -25,11 +25,6 @@ export function TopHeader({ userName, userRole, showMobileMenu = true, onMenuCli
       </div>
 
       <div className="flex items-center gap-2">
-        <div className="flex items-center gap-1.5 bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 px-2.5 py-1 rounded-full text-xs font-semibold">
-          <ShieldCheck className="w-3.5 h-3.5" />
-          <span>W1 Sync</span>
-        </div>
-
         <div className="hidden sm:block text-right">
           <p className="text-xs font-medium text-white leading-tight">{userName}</p>
           <p className="text-[10px] text-slate-400 capitalize leading-tight">{userRole.toLowerCase()}</p>

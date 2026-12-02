@@ -1,7 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { SESSION_COOKIE, verifyToken } from "@/server/auth/token";
 
-const CLIENT_PREFIXES = ["/dashboard", "/accounts", "/transactions", "/goals", "/concierge"];
+const CLIENT_PREFIXES = ["/dashboard", "/accounts", "/transactions", "/goals", "/concierge", "/wealth", "/planning", "/reports", "/categories", "/profile", "/more"];
 
 function matchesPrefix(pathname: string, prefix: string): boolean {
   return pathname === prefix || pathname.startsWith(`${prefix}/`);
@@ -22,6 +22,8 @@ export function proxy(request: NextRequest): NextResponse {
   const session = verifyToken(request.cookies.get(SESSION_COOKIE)?.value);
 
   if (!session) {
+    // Visitante na raiz vê a página de apresentação.
+    if (pathname === "/") return NextResponse.rewrite(new URL("/welcome", request.url));
     if (matchesPrefix(pathname, "/api")) {
       return NextResponse.json({ error: "Não autenticado" }, { status: 401 });
     }
@@ -50,6 +52,12 @@ export const config = {
     "/transactions/:path*",
     "/goals/:path*",
     "/concierge/:path*",
+    "/wealth/:path*",
+    "/planning/:path*",
+    "/reports/:path*",
+    "/categories/:path*",
+    "/profile/:path*",
+    "/more/:path*",
     "/api/advisor/:path*",
   ],
 };

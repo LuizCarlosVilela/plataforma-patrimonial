@@ -1,4 +1,6 @@
 import { getPrisma } from "@/lib/prisma";
+import { computeNetWorth } from "@/lib/net-worth";
+import { requireUser } from "@/server/auth/session";
 import { Users, TrendingUp, Target, ShieldCheck, Search, Filter, MoreVertical, ArrowRight } from "lucide-react";
 
 export const dynamic = "force-dynamic";
@@ -8,12 +10,14 @@ const formatBRL = (val: number) =>
 
 export default async function AdvisorClientsPage() {
   const prisma = getPrisma();
+  const session = await requireUser();
   const advisor = await prisma.user.findUnique({
-    where: { email: "consultor@w1.com.br" },
+    where: { id: session.id },
     include: {
       clients: {
         include: {
           accounts: true,
+          patrimonyItems: true,
           goals: true,
         },
         orderBy: { createdAt: "desc" },
@@ -82,14 +86,8 @@ export default async function AdvisorClientsPage() {
                   </td>
                 </tr>
               ) : (
-                clients.map((client: { id: string; name: string; email: string; planTier: string; accounts: Array<{ type: string; currentBalance: string | { toString(): string } }>; goals: Array<{ status: string }> }) => {
-                  const assets = client.accounts
-                    .filter((a): a is { type: string; currentBalance: string | { toString(): string } } => a.type !== "CREDIT_CARD")
-                    .reduce((s, a): number => s + Number(a.currentBalance), 0 as number);
-                  const liabilities = client.accounts
-                    .filter((a): a is { type: string; currentBalance: string | { toString(): string } } => a.type === "CREDIT_CARD")
-                    .reduce((s, a): number => s + Number(a.currentBalance), 0 as number);
-                  const netWorth = assets - liabilities;
+                clients.map((client) => {
+                  const { netWorth } = computeNetWorth(client.accounts, client.patrimonyItems);
                   const activeGoals = client.goals.filter((g: { status: string }) => g.status === "IN_PROGRESS").length;
                   const completedGoals = client.goals.filter((g: { status: string }) => g.status === "COMPLETED").length;
 

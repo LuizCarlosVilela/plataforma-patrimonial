@@ -1,7 +1,7 @@
 import { getPrisma } from "@/lib/prisma";
 import { requireUser } from "@/server/auth/session";
 import { AccountsManager } from "@/components/accounts/accounts-manager";
-import type { AccountDTO } from "@/server/actions/accounts";
+import { toAccountDTO } from "@/lib/account";
 
 export default async function AccountsPage() {
   const user = await requireUser();
@@ -9,13 +9,7 @@ export default async function AccountsPage() {
     where: { userId: user.id },
     orderBy: { createdAt: "desc" },
   });
-  const accounts: AccountDTO[] = rows.map((a) => ({
-    id: a.id,
-    name: a.name,
-    type: a.type,
-    currentBalance: Number(a.currentBalance.toString()),
-    currency: a.currency,
-  }));
+  const accounts = rows.map(toAccountDTO);
 
   return <AccountsManager initialAccounts={accounts} />;
 }

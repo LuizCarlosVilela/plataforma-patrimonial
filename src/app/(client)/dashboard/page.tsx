@@ -5,6 +5,9 @@ import { requireUser } from "@/server/auth/session";
 import { NetWorthCard } from "@/components/shared/net-worth-card";
 import { GoalProgressCard } from "@/components/shared/goal-progress-card";
 import { formatBRL } from "@/lib/utils";
+import { applyDueRecurring } from "@/server/recurring";
+import { CashFlow } from "@/components/dashboard/cash-flow";
+import { parseMonth } from "@/lib/finance";
 
 const shortcuts = [
   { href: "/accounts", label: "Contas", icon: Wallet },
@@ -13,8 +16,14 @@ const shortcuts = [
   { href: "/concierge", label: "Concierge", icon: Sparkles },
 ] as const;
 
-export default async function DashboardPage() {
+export default async function DashboardPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ month?: string; view?: string }>;
+}) {
   const user = await requireUser();
+  const { month, view } = await searchParams;
+  await applyDueRecurring(user.id);
   const data = await getDashboardData(user.id);
 
   return (
@@ -52,6 +61,8 @@ export default async function DashboardPage() {
           </Link>
         ))}
       </section>
+
+      <CashFlow userId={user.id} month={parseMonth(month)} view={view === "year" ? "year" : "month"} />
 
       <section className="mb-6">
         <div className="flex items-center justify-between mb-3">

@@ -2,7 +2,8 @@
 
 import { useState, useTransition } from "react";
 import { CreditCard, Pencil, Plus, Trash2 } from "lucide-react";
-import { deleteAccount, type AccountDTO } from "@/server/actions/accounts";
+import { deleteAccount } from "@/server/actions/accounts";
+import type { AccountDTO } from "@/lib/account";
 import { formatBRL } from "@/lib/utils";
 import { AccountForm, ACCOUNT_TYPE_LABELS } from "./account-form";
 
@@ -54,6 +55,7 @@ export function AccountsManager({ initialAccounts }: { initialAccounts: AccountD
       {creating && (
         <div className="mb-4">
           <AccountForm
+            accounts={accounts}
             onCancel={() => setCreating(false)}
             onDone={(account) => {
               setAccounts((prev) => [account, ...prev]);
@@ -85,9 +87,18 @@ export function AccountsManager({ initialAccounts }: { initialAccounts: AccountD
               <AccountForm
                 key={account.id}
                 account={account}
+                accounts={accounts}
                 onCancel={() => setEditingId(null)}
                 onDone={(updated) => {
-                  setAccounts((prev) => prev.map((a) => (a.id === updated.id ? updated : a)));
+                  setAccounts((prev) =>
+                    prev.map((a) => {
+                      if (a.id === updated.id) return updated;
+                      // Conta que virou cartão deixa de pagar outros cartões (mesma regra do servidor).
+                      return updated.type === "CREDIT_CARD" && a.paymentAccountId === updated.id
+                        ? { ...a, paymentAccountId: null }
+                        : a;
+                    })
+                  );
                   setEditingId(null);
                 }}
               />
@@ -103,7 +114,12 @@ export function AccountsManager({ initialAccounts }: { initialAccounts: AccountD
                   </div>
                   <div className="min-w-0">
                     <p className="font-medium text-white truncate">{account.name}</p>
-                    <p className="text-xs text-slate-400">{ACCOUNT_TYPE_LABELS[account.type]}</p>
+                    <p className="text-xs text-slate-400">
+                      {ACCOUNT_TYPE_LABELS[account.type]}
+                      {account.bankName && ` · ${account.bankName}`}
+                      {account.brand && ` · ${account.brand}`}
+                      {account.lastFourDigits && ` •••• ${account.lastFourDigits}`}
+                    </p>
                   </div>
                 </div>
                 <div className="flex items-center gap-3 ml-auto">
@@ -163,6 +179,22 @@ export function AccountsManager({ initialAccounts }: { initialAccounts: AccountD
                     </>
                   )}
                 </div>
+                {account.type === "CREDIT_CARD" && account.creditLimit !== null && (
+                  <dl
+                    data-testid="card-details"
+                    className="basis-full grid grid-cols-1 sm:grid-cols-2 gap-1 border-t border-slate-800 pt-3 text-xs text-slate-400"
+                  >
+                    <div>Limite: {formatBRL(account.creditLimit)}</div>
+                    <div>Disponível: {formatBRL(account.creditLimit - account.currentBalance)}</div>
+                    <div>
+                      Fecha dia {account.closingDay} · Vence dia {account.dueDay}
+                    </div>
+                    <div>
+                      Paga com:{" "}
+                      {accounts.find((a) => a.id === account.paymentAccountId)?.name ?? "não definida"}
+                    </div>
+                  </dl>
+                )}
               </div>
             )
           )

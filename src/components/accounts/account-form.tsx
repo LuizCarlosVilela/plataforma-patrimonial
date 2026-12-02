@@ -1,12 +1,8 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import {
-  createAccount,
-  updateAccount,
-  type AccountDTO,
-  type AccountTypeValue,
-} from "@/server/actions/accounts";
+import { createAccount, updateAccount } from "@/server/actions/accounts";
+import type { AccountDTO, AccountTypeValue } from "@/lib/account";
 
 export const ACCOUNT_TYPE_LABELS: Record<AccountTypeValue, string> = {
   CHECKING: "Conta corrente",
@@ -17,18 +13,35 @@ export const ACCOUNT_TYPE_LABELS: Record<AccountTypeValue, string> = {
   OTHER: "Outro",
 };
 
+const CARD_BRANDS = ["Visa", "Mastercard", "Elo", "American Express", "Hipercard", "Outra"];
+
+const BANKS = [
+  "Banco do Brasil", "Bradesco", "BTG Pactual", "C6 Bank", "Caixa", "Inter", "Itaú", "Mercado Pago",
+  "Neon", "Nubank", "PagBank", "PicPay", "Safra", "Santander", "Sicoob", "Sicredi", "XP",
+];
+
 interface AccountFormProps {
   account?: AccountDTO;
+  accounts: AccountDTO[];
   onDone: (account: AccountDTO) => void;
   onCancel: () => void;
 }
 
-export function AccountForm({ account, onDone, onCancel }: AccountFormProps) {
+export function AccountForm({ account, accounts, onDone, onCancel }: AccountFormProps) {
   const [name, setName] = useState(account?.name ?? "");
   const [type, setType] = useState<AccountTypeValue>(account?.type ?? "CHECKING");
   const [balance, setBalance] = useState(account ? String(account.currentBalance) : "0");
+  const [creditLimit, setCreditLimit] = useState(account?.creditLimit?.toString() ?? "");
+  const [closingDay, setClosingDay] = useState(account?.closingDay?.toString() ?? "");
+  const [dueDay, setDueDay] = useState(account?.dueDay?.toString() ?? "");
+  const [bankName, setBankName] = useState(account?.bankName ?? "");
+  const [brand, setBrand] = useState(account?.brand ?? "");
+  const [lastFour, setLastFour] = useState(account?.lastFourDigits ?? "");
+  const [paymentAccountId, setPaymentAccountId] = useState(account?.paymentAccountId ?? "");
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
+  const isCard = type === "CREDIT_CARD";
+  const paymentOptions = accounts.filter((a) => a.type !== "CREDIT_CARD" && a.id !== account?.id);
 
   function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -39,7 +52,21 @@ export function AccountForm({ account, onDone, onCancel }: AccountFormProps) {
       return;
     }
     startTransition(async () => {
-      const input = { name, type, balance: value };
+      const optionalNumber = (v: string) => (v.trim() ? Number(v.replace(",", ".")) : undefined);
+      const input = {
+        name,
+        type,
+        balance: value,
+        bankName: bankName || undefined,
+        ...(isCard && {
+          creditLimit: optionalNumber(creditLimit),
+          closingDay: optionalNumber(closingDay),
+          dueDay: optionalNumber(dueDay),
+          brand: brand || undefined,
+          lastFourDigits: lastFour || undefined,
+          paymentAccountId: paymentAccountId || undefined,
+        }),
+      };
       const res = account ? await updateAccount(account.id, input) : await createAccount(input);
       if (res.ok) onDone(res.account);
       else setError(res.error);
@@ -89,7 +116,7 @@ export function AccountForm({ account, onDone, onCancel }: AccountFormProps) {
         </div>
         <div>
           <label htmlFor="account-balance" className="block text-xs text-slate-400 mb-1">
-            Saldo (R$)
+            {isCard ? "Fatura em aberto (R$)" : "Saldo (R$)"}
           </label>
           <input
             id="account-balance"
@@ -104,6 +131,128 @@ export function AccountForm({ account, onDone, onCancel }: AccountFormProps) {
           />
         </div>
       </div>
+      <div>
+        <label htmlFor="account-bank" className="block text-xs text-slate-400 mb-1">
+          Banco ou instituição (opcional)
+        </label>
+        <input
+          id="account-bank"
+          data-testid="account-bank"
+          className={field}
+          list="bank-list"
+          maxLength={60}
+          value={bankName}
+          onChange={(e) => setBankName(e.target.value)}
+        />
+        <datalist id="bank-list">
+          {BANKS.map((b) => (
+            <option key={b} value={b} />
+          ))}
+        </datalist>
+      </div>
+      {isCard && (
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label htmlFor="card-limit" className="block text-xs text-slate-400 mb-1">
+              Limite (R$)
+            </label>
+            <input
+              id="card-limit"
+              data-testid="card-limit"
+              className={field}
+              type="number"
+              step="0.01"
+              min="0"
+              inputMode="decimal"
+              value={creditLimit}
+              onChange={(e) => setCreditLimit(e.target.value)}
+              required
+            />
+          </div>
+          <div>
+            <label htmlFor="card-payment" className="block text-xs text-slate-400 mb-1">
+              Conta que paga a fatura
+            </label>
+            <select
+              id="card-payment"
+              data-testid="card-payment"
+              className={field}
+              value={paymentAccountId}
+              onChange={(e) => setPaymentAccountId(e.target.value)}
+            >
+              <option value="">Não definida</option>
+              {paymentOptions.map((a) => (
+                <option key={a.id} value={a.id}>
+                  {a.name}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <label htmlFor="card-closing-day" className="block text-xs text-slate-400 mb-1">
+              Dia de fechamento
+            </label>
+            <input
+              id="card-closing-day"
+              data-testid="card-closing-day"
+              className={field}
+              type="number"
+              min="1"
+              max="31"
+              value={closingDay}
+              onChange={(e) => setClosingDay(e.target.value)}
+              required
+            />
+          </div>
+          <div>
+            <label htmlFor="card-due-day" className="block text-xs text-slate-400 mb-1">
+              Dia de vencimento
+            </label>
+            <input
+              id="card-due-day"
+              data-testid="card-due-day"
+              className={field}
+              type="number"
+              min="1"
+              max="31"
+              value={dueDay}
+              onChange={(e) => setDueDay(e.target.value)}
+              required
+            />
+          </div>
+          <div>
+            <label htmlFor="card-brand" className="block text-xs text-slate-400 mb-1">
+              Bandeira
+            </label>
+            <select
+              id="card-brand"
+              data-testid="card-brand"
+              className={field}
+              value={brand}
+              onChange={(e) => setBrand(e.target.value)}
+            >
+              <option value="">Não informada</option>
+              {CARD_BRANDS.map((b) => (
+                <option key={b}>{b}</option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <label htmlFor="card-last-four" className="block text-xs text-slate-400 mb-1">
+              4 últimos dígitos
+            </label>
+            <input
+              id="card-last-four"
+              data-testid="card-last-four"
+              className={field}
+              inputMode="numeric"
+              maxLength={4}
+              value={lastFour}
+              onChange={(e) => setLastFour(e.target.value.replace(/\D/g, ""))}
+            />
+          </div>
+        </div>
+      )}
       {error && (
         <p role="alert" data-testid="account-error" className="text-sm text-rose-400">
           {error}

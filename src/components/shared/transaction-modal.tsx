@@ -43,6 +43,7 @@ export function TransactionModal({ isOpen, onClose, accounts, categories }: Tran
   const [accountId, setAccountId] = useState("");
   const [categoryId, setCategoryId] = useState("");
   const [notes, setNotes] = useState("");
+  const [repeat, setRepeat] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState("");
 
@@ -65,6 +66,7 @@ export function TransactionModal({ isOpen, onClose, accounts, categories }: Tran
         description,
         date: new Date(date).toISOString(),
         notes: notes || undefined,
+        repeatMonthly: repeat,
       });
       onClose();
       resetForm();
@@ -83,6 +85,7 @@ export function TransactionModal({ isOpen, onClose, accounts, categories }: Tran
     setAccountId("");
     setCategoryId("");
     setNotes("");
+    setRepeat(false);
   };
 
   if (!isOpen) return null;
@@ -207,12 +210,18 @@ export function TransactionModal({ isOpen, onClose, accounts, categories }: Tran
             <label className="block text-xs font-medium text-slate-400 mb-2">Data</label>
             <input
               type="date"
+              data-testid="tx-date"
               value={date}
               onChange={(e) => setDate(e.target.value)}
               className="w-full bg-slate-900 border border-slate-700 rounded-xl px-4 py-3 text-white focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500"
               required
             />
           </div>
+
+          <label className="flex items-center gap-2 text-sm text-slate-300">
+            <input type="checkbox" data-testid="tx-repeat" checked={repeat} onChange={(e) => setRepeat(e.target.checked)} />
+            Repetir todo mês
+          </label>
 
           {/* Observações */}
           <div>
