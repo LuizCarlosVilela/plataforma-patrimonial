@@ -86,7 +86,8 @@ export default async function TransactionsPage({ searchParams }: { searchParams:
 
   return (
     <>
-      <TransactionsToolbar filters={filters} accounts={accounts} categories={categories} />
+      <TransactionsToolbar
+        openNew={sp.new === "INCOME" || sp.new === "EXPENSE" ? sp.new : undefined} filters={filters} accounts={accounts} categories={categories} />
 
       {recurring.length > 0 && (
         <details className="bg-slate-900/70 border border-slate-800 rounded-xl p-3 mb-4" open>

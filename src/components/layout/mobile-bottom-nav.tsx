@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { cn } from "@/lib/utils";
-import { TrendingUp, ArrowUpRight, ShieldCheck, CreditCard, Target, Menu } from "lucide-react";
+import { TrendingUp, ArrowUpRight, ShieldCheck, CreditCard, Target } from "lucide-react";
 
 interface MobileBottomNavProps {
   role?: "CLIENT" | "ADVISOR" | "ADMIN";
@@ -17,10 +17,7 @@ export function MobileBottomNav({ role = "CLIENT" }: MobileBottomNavProps) {
     { id: "transactions", label: "Extrato", icon: ArrowUpRight, href: "/transactions" },
     { id: "accounts", label: "Contas", icon: CreditCard, href: "/accounts" },
     { id: "goals", label: "Metas", icon: Target, href: "/goals" },
-    { id: "more", label: "Mais", icon: Menu, href: "/more" },
-    ...(role === "ADVISOR"
-      ? [{ id: "advisor", label: "Assessor", icon: ShieldCheck, href: "/" }]
-      : []),
+    { id: "advisor", label: "Assessor", icon: ShieldCheck, href: role === "ADVISOR" ? "/" : "/concierge" },
   ];
 
   return (

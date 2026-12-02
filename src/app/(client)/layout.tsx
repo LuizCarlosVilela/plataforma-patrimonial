@@ -11,7 +11,7 @@ export default async function ClientLayout({ children }: { children: React.React
       <Sidebar />
       <div className="flex flex-col flex-1 overflow-hidden">
         <main className="flex-1 overflow-y-auto p-4 md:p-6 lg:p-8 pb-24 md:pb-8">
-          <TopHeader userName={user.name} userRole={user.role} showMobileMenu={false} />
+          <TopHeader userName={user.name} userRole={user.role} />
           {children}
         </main>
         <MobileBottomNav role={user.role} />

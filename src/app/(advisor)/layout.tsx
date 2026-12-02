@@ -12,7 +12,7 @@ export default function AdvisorLayout({ children }: AdvisorLayoutProps) {
     <div className="min-h-screen bg-slate-950 flex flex-col">
       {/* Top Header */}
       <header className="sticky top-0 z-40 bg-slate-950/80 backdrop-blur-md border-b border-slate-800 px-4 py-4 max-w-5xl mx-auto w-full">
-        <TopHeader userName="Guilherme Consultor" userRole="ADVISOR" showMobileMenu={false} />
+        <TopHeader userName="Guilherme Consultor" userRole="ADVISOR" />
       </header>
 
       {/* Main Content */}

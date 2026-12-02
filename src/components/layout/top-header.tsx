@@ -1,55 +1,42 @@
-"use client";
-
+import Link from "next/link";
+import { Menu } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { Menu, LogOut } from "lucide-react";
-import { logout } from "@/server/actions/auth";
+import { AccountMenu } from "./account-menu";
 
 interface TopHeaderProps {
   userName: string;
   userRole: "CLIENT" | "ADVISOR" | "ADMIN";
-  showMobileMenu?: boolean;
-  onMenuClick?: () => void;
   className?: string;
 }
 
-export function TopHeader({ userName, userRole, showMobileMenu = true, onMenuClick, className }: TopHeaderProps) {
+function greeting(): string {
+  const hour = Number(
+    new Intl.DateTimeFormat("pt-BR", { hour: "numeric", hourCycle: "h23", timeZone: "America/Sao_Paulo" })
+      .formatToParts(new Date())
+      .find((p) => p.type === "hour")?.value ?? 0
+  );
+  return hour < 12 ? "Bom dia," : hour < 18 ? "Boa tarde," : "Boa noite,";
+}
+
+export function TopHeader({ userName, userRole, className }: TopHeaderProps) {
   const firstName = userName.split(" ")[0] ?? userName;
 
   return (
     <header className={cn("flex items-center justify-between mb-6", className)}>
       <div>
-        <span className="text-xs font-medium text-slate-400">Olá,</span>
-        <h1 className="text-lg font-bold text-white" data-testid="header-user-name">
+        <span className="text-xs font-medium text-slate-400 uppercase tracking-wider">{greeting()}</span>
+        <h1 className="text-xl font-semibold text-slate-100 mt-0.5" data-testid="header-user-name">
           {firstName}
         </h1>
       </div>
 
       <div className="flex items-center gap-2">
-        <div className="hidden sm:block text-right">
-          <p className="text-xs font-medium text-white leading-tight">{userName}</p>
-          <p className="text-[10px] text-slate-400 capitalize leading-tight">{userRole.toLowerCase()}</p>
-        </div>
+        <AccountMenu userName={userName} userRole={userRole} />
 
-        <form action={logout}>
-          <button
-            type="submit"
-            data-testid="header-logout-button"
-            className="flex items-center gap-2 p-2 text-slate-400 hover:text-rose-400 transition-colors rounded-lg hover:bg-slate-800"
-            aria-label="Sair"
-          >
-            <LogOut className="w-5 h-5" />
-            <span className="hidden sm:inline text-sm">Sair</span>
-          </button>
-        </form>
-
-        {showMobileMenu && onMenuClick && (
-          <button
-            onClick={onMenuClick}
-            className="lg:hidden p-2 text-slate-400 hover:text-white transition-colors rounded-lg hover:bg-slate-800"
-            aria-label="Menu"
-          >
+        {userRole === "CLIENT" && (
+          <Link href="/more" aria-label="Menu" className="md:hidden p-2 text-slate-400 rounded-lg hover:bg-slate-900">
             <Menu className="w-5 h-5" />
-          </button>
+          </Link>
         )}
       </div>
     </header>

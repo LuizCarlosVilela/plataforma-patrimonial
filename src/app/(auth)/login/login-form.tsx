@@ -1,7 +1,9 @@
 "use client";
 
 import { useActionState, useState } from "react";
-import { Mail, Lock, Eye, EyeOff, Loader2 } from "lucide-react";
+import Link from "next/link";
+import { Mail, Lock, Eye, EyeOff, Loader2, ChevronRight } from "lucide-react";
+import { authInputClass, authLabelClass, authSubmitClass } from "@/components/auth/auth-shell";
 import { login, type AuthFormState } from "@/server/actions/auth";
 
 const initialState: AuthFormState = {};
@@ -29,17 +31,17 @@ export function LoginForm({ registered }: { registered: boolean }) {
 
       <form action={formAction} className="space-y-4">
         <div>
-          <label htmlFor="email" className="block text-xs font-medium text-slate-400 mb-2">
-            E-mail
+          <label htmlFor="email" className={authLabelClass}>
+            E-mail corporativo
           </label>
           <div className="relative">
-            <Mail className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-slate-500" />
+            <Mail className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-500" />
             <input
               id="email"
               name="email"
               type="email"
               data-testid="login-email"
-              className="w-full pl-10 pr-4 py-3 bg-slate-950 border border-slate-700 rounded-xl text-white placeholder-slate-500 focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500"
+              className={authInputClass}
               placeholder="seu@email.com"
               required
               autoComplete="email"
@@ -48,17 +50,17 @@ export function LoginForm({ registered }: { registered: boolean }) {
         </div>
 
         <div>
-          <label htmlFor="password" className="block text-xs font-medium text-slate-400 mb-2">
+          <label htmlFor="password" className={authLabelClass}>
             Senha
           </label>
           <div className="relative">
-            <Lock className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-slate-500" />
+            <Lock className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-500" />
             <input
               id="password"
               name="password"
               type={showPassword ? "text" : "password"}
               data-testid="login-password"
-              className="w-full pl-10 pr-12 py-3 bg-slate-950 border border-slate-700 rounded-xl text-white placeholder-slate-500 focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500"
+              className={`${authInputClass} pr-11`}
               placeholder="••••••••"
               required
               autoComplete="current-password"
@@ -66,21 +68,33 @@ export function LoginForm({ registered }: { registered: boolean }) {
             <button
               type="button"
               onClick={() => setShowPassword((v) => !v)}
-              className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-500 hover:text-white transition-colors"
+              className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-500 hover:text-slate-300"
               aria-label={showPassword ? "Ocultar senha" : "Mostrar senha"}
             >
-              {showPassword ? <EyeOff className="w-5 h-5" /> : <Eye className="w-5 h-5" />}
+              {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
             </button>
           </div>
         </div>
 
-        <button
-          type="submit"
-          data-testid="login-submit"
-          disabled={pending}
-          className="w-full bg-indigo-600 hover:bg-indigo-500 disabled:bg-indigo-600/50 disabled:cursor-not-allowed text-white py-3 rounded-xl font-medium transition-colors flex items-center justify-center gap-2"
-        >
-          {pending ? <Loader2 className="w-5 h-5 animate-spin" /> : <span>Entrar</span>}
+        <div className="flex items-center justify-between">
+          <label className="flex items-center gap-2 cursor-pointer text-sm text-slate-400">
+            <input type="checkbox" name="remember" data-testid="login-remember" className="w-4 h-4 accent-[#b08a3e]" />
+            Lembrar acesso
+          </label>
+          <Link href="/forgot-password" className="text-sm font-medium text-indigo-400 hover:underline">
+            Esqueceu a senha?
+          </Link>
+        </div>
+
+        <button type="submit" data-testid="login-submit" disabled={pending} className={authSubmitClass}>
+          {pending ? (
+            <Loader2 className="w-4 h-4 animate-spin" />
+          ) : (
+            <>
+              <span>Acessar plataforma</span>
+              <ChevronRight size={16} />
+            </>
+          )}
         </button>
       </form>
     </>

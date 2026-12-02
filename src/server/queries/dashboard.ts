@@ -9,6 +9,8 @@ export interface DashboardData {
   totalAssets: number;
   totalLiabilities: number;
   accountsCount: number;
+  /** Receitas menos despesas do mês corrente; null sem movimento. */
+  monthFlow: number | null;
   goals: Array<{
     id: string;
     title: string;
@@ -31,7 +33,11 @@ export interface DashboardData {
 export async function getDashboardData(userId: string): Promise<DashboardData> {
   const prisma = getPrisma();
 
-  const [accounts, items, goals, recent] = await Promise.all([
+  const now = new Date();
+  const monthStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
+  const nextMonth = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1));
+
+  const [accounts, items, goals, recent, monthTotals] = await Promise.all([
     prisma.account.findMany({ where: { userId }, select: { type: true, currentBalance: true } }),
     prisma.patrimonyItem.findMany({ where: { userId }, select: { kind: true, value: true } }),
     prisma.goal.findMany({
@@ -46,11 +52,20 @@ export async function getDashboardData(userId: string): Promise<DashboardData> {
       orderBy: [{ date: "desc" }, { createdAt: "desc" }],
       take: 5,
     }),
+    prisma.transaction.groupBy({
+      by: ["type"],
+      where: { account: { userId }, date: { gte: monthStart, lt: nextMonth } },
+      _sum: { amount: true },
+    }),
   ]);
 
   const { assets, liabilities, netWorth } = computeNetWorth(accounts, items);
 
+  const total = (type: string) => Number(monthTotals.find((t) => t.type === type)?._sum.amount ?? 0);
+  const delta = total("INCOME") - total("EXPENSE");
+
   return {
+    monthFlow: delta === 0 ? null : delta,
     netWorth,
     totalAssets: assets,
     totalLiabilities: liabilities,

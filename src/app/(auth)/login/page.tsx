@@ -1,11 +1,19 @@
 import Link from "next/link";
-import { ShieldCheck } from "lucide-react";
+import { AuthShell } from "@/components/auth/auth-shell";
+import { SocialButtons } from "@/components/auth/social-buttons";
+import { OriginLogo } from "@/components/layout/origin-logo";
 import { LoginForm } from "./login-form";
 
-const GOOGLE_ERRORS: Record<string, string> = {
+const LOGIN_ERRORS: Record<string, string> = {
   google: "Não foi possível entrar com o Google. Tente novamente.",
   "google-password": "Este e-mail já tem senha cadastrada. Entre com e-mail e senha.",
+  apple: "O login com Apple ainda não está disponível. Use o Google ou o e-mail.",
 };
+
+const STATS = [
+  { value: "+R$ 2,4M", label: "Patrimônio médio dos clientes" },
+  { value: "100%", label: "Blindagem jurídica ativa" },
+];
 
 export default async function LoginPage({
   searchParams,
@@ -13,48 +21,56 @@ export default async function LoginPage({
   searchParams: Promise<{ registered?: string | string[]; error?: string }>;
 }) {
   const { registered, error } = await searchParams;
-  const googleError = error ? GOOGLE_ERRORS[error] : undefined;
+  const socialError = error ? LOGIN_ERRORS[error] : undefined;
 
   return (
-    <div className="min-h-screen bg-slate-950 flex items-center justify-center p-4">
-      <div className="w-full max-w-md">
-        <div className="text-center mb-8">
-          <div className="inline-flex items-center justify-center w-16 h-16 rounded-2xl bg-gradient-to-br from-indigo-500 to-indigo-600 mb-4">
-            <ShieldCheck className="w-8 h-8 text-white" />
+    <AuthShell
+      brand={
+        <>
+          <div className="relative">
+            <OriginLogo size={40} />
           </div>
-          <h1 className="text-2xl font-bold text-white">Origin</h1>
-          <p className="text-slate-400 text-sm mt-1">Gestão Patrimonial</p>
-        </div>
-
-        <div className="bg-slate-900/70 border border-slate-800 rounded-2xl p-6">
-          <h2 className="text-lg font-semibold text-white mb-6 text-center">Entrar na sua conta</h2>
-
-          {googleError && (
-            <p role="alert" className="mb-4 text-sm text-rose-400">
-              {googleError}
+          <div className="relative max-w-md">
+            <h1 className="text-4xl font-bold text-slate-100 leading-tight mb-6">
+              Plataforma de diagnóstico patrimonial para investidores exigentes
+            </h1>
+            <p className="text-slate-400 leading-relaxed mb-8">
+              Método MAPA — estrutura completa para separar patrimônio empresarial do pessoal e construir legado
+              familiar duradouro.
             </p>
-          )}
+            <div className="grid grid-cols-2 gap-6">
+              {STATS.map((s) => (
+                <div key={s.label}>
+                  <p className="text-2xl font-bold text-indigo-400">{s.value}</p>
+                  <p className="text-xs text-slate-400 mt-1">{s.label}</p>
+                </div>
+              ))}
+            </div>
+          </div>
+        </>
+      }
+    >
+      <h2 className="text-xl font-semibold text-slate-100 mb-1">Acessar sua conta</h2>
+      <p className="text-sm text-slate-400 mb-8">Entre com suas credenciais para continuar</p>
 
-          <LoginForm registered={registered === "true"} />
+      {socialError && (
+        <p role="alert" className="mb-4 text-sm text-rose-400">
+          {socialError}
+        </p>
+      )}
 
-          {process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET && (
-            <a
-              href="/api/auth/google"
-              data-testid="google-login"
-              className="mt-3 block text-center py-3 rounded-xl border border-slate-700 text-sm font-medium text-slate-100 hover:bg-slate-800"
-            >
-              Entrar com Google
-            </a>
-          )}
+      <SocialButtons divider="ou entre com e-mail" />
 
-          <p className="mt-6 text-center text-sm text-slate-400">
-            Não tem conta?{" "}
-            <Link href="/register" className="text-indigo-400 hover:underline font-medium">
-              Cadastre-se
-            </Link>
-          </p>
-        </div>
+      <div className="bg-slate-900 border border-slate-800 rounded-xl p-5">
+        <LoginForm registered={registered === "true"} />
       </div>
-    </div>
+
+      <p className="mt-6 text-center text-sm text-slate-400">
+        Não tem acesso?{" "}
+        <Link href="/register" className="text-indigo-400 hover:underline font-medium">
+          Solicitar contato
+        </Link>
+      </p>
+    </AuthShell>
   );
 }

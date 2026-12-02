@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ArrowUpRight, ArrowDownRight, ArrowLeftRight, Target, Wallet, Receipt, Sparkles } from "lucide-react";
+import { ArrowUpRight, ArrowDownRight, ArrowLeftRight, Plus, ShieldCheck, Target, TrendingUp } from "lucide-react";
 import { getDashboardData } from "@/server/queries/dashboard";
 import { requireUser } from "@/server/auth/session";
 import { NetWorthCard } from "@/components/shared/net-worth-card";
@@ -9,12 +9,14 @@ import { applyDueRecurring } from "@/server/recurring";
 import { CashFlow } from "@/components/dashboard/cash-flow";
 import { parseMonth } from "@/lib/finance";
 
-const shortcuts = [
-  { href: "/accounts", label: "Contas", icon: Wallet },
-  { href: "/transactions", label: "Transações", icon: Receipt },
-  { href: "/goals", label: "Metas", icon: Target },
-  { href: "/concierge", label: "Concierge", icon: Sparkles },
-] as const;
+const ORBITS = [
+  { num: "01", title: "Órbita Corporativa", desc: "Gestão estratégica da empresa e separação caixa-pessoal", icon: ShieldCheck },
+  { num: "02", title: "Órbita Patrimonial", desc: "Blindagem jurídica e alocação inteligente dos ativos", icon: TrendingUp },
+  { num: "03", title: "Órbita Sucessória", desc: "Governança familiar e planejamento sucessório", icon: Target },
+];
+
+const sectionTitle = "font-semibold text-xs text-slate-400 uppercase tracking-wider";
+const seeAll = "text-xs font-medium text-slate-400 hover:text-indigo-400 flex items-center gap-1";
 
 export default async function DashboardPage({
   searchParams,
@@ -32,6 +34,7 @@ export default async function DashboardPage({
         netWorth={data.netWorth}
         totalAssets={data.totalAssets}
         totalLiabilities={data.totalLiabilities}
+        monthFlow={data.monthFlow}
         className="mb-6"
       />
 
@@ -48,30 +51,32 @@ export default async function DashboardPage({
         </div>
       )}
 
-      <section className="grid grid-cols-2 gap-3 mb-6 md:grid-cols-4" aria-label="Atalhos">
-        {shortcuts.map(({ href, label, icon: Icon }) => (
-          <Link
-            key={href}
-            href={href}
-            data-testid={`shortcut-${href.slice(1)}`}
-            className="flex items-center justify-center gap-2 bg-slate-900 border border-slate-800 hover:bg-slate-800 active:scale-95 transition-all text-slate-200 py-3 rounded-xl font-medium text-sm"
-          >
-            <Icon className="w-4 h-4" />
-            <span>{label}</span>
-          </Link>
-        ))}
+      <section className="grid grid-cols-2 gap-4 mb-6" aria-label="Ações rápidas">
+        <Link
+          href="/transactions?new=EXPENSE"
+          data-testid="quick-expense"
+          className="flex items-center justify-center gap-2 bg-indigo-600 shadow-gold py-3 rounded-xl font-medium text-sm active:scale-[0.98]"
+        >
+          <Plus className="w-4 h-4" />
+          Nova Despesa
+        </Link>
+        <Link
+          href="/transactions?new=INCOME"
+          data-testid="quick-income"
+          className="flex items-center justify-center gap-2 bg-slate-900 border border-slate-800 py-3 rounded-xl font-medium text-sm text-slate-100 active:scale-[0.98]"
+        >
+          <span className="text-indigo-400">+</span> Nova Receita
+        </Link>
       </section>
-
-      <CashFlow userId={user.id} month={parseMonth(month)} view={view === "year" ? "year" : "month"} />
 
       <section className="mb-6">
         <div className="flex items-center justify-between mb-3">
-          <h3 className="font-semibold text-sm text-slate-200">Planejamento & Metas</h3>
-          <Link href="/goals" className="text-xs text-indigo-400 hover:underline">
-            Ver todas
+          <h3 className={sectionTitle}>Planejamento & Metas</h3>
+          <Link href="/goals" className={seeAll}>
+            Ver todas <ArrowUpRight className="w-3 h-3" />
           </Link>
         </div>
-        <div className="space-y-3">
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
           {data.goals.length === 0 ? (
             <div className="bg-slate-900/70 border border-slate-800 rounded-xl p-6 text-center">
               <Target className="w-12 h-12 mx-auto text-slate-600 mb-3" />
@@ -98,8 +103,24 @@ export default async function DashboardPage({
       </section>
 
       <section className="mb-6">
+        <h3 className={`${sectionTitle} mb-3`}>Método MAPA — Diagnóstico Atual</h3>
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+          {ORBITS.map(({ num, title, desc, icon: Icon }) => (
+            <div key={num} className="relative overflow-hidden bg-slate-900 border border-indigo-500/25 rounded-xl p-5">
+              <span className="absolute top-3 right-3 text-3xl font-bold text-indigo-400/20">{num}</span>
+              <Icon className="w-5 h-5 text-indigo-400 mb-3" />
+              <p className="text-sm font-semibold text-slate-100">{title}</p>
+              <p className="text-xs text-slate-400 mt-1">{desc}</p>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      <CashFlow userId={user.id} month={parseMonth(month)} view={view === "year" ? "year" : "month"} />
+
+      <section className="mb-6">
         <div className="flex items-center justify-between mb-3">
-          <h3 className="font-semibold text-sm text-slate-200">Transações Recentes</h3>
+          <h3 className={sectionTitle}>Transações Recentes</h3>
           <Link href="/transactions" className="text-xs text-indigo-400 hover:underline">
             Ver todas
           </Link>

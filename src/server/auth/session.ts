@@ -33,7 +33,8 @@ export async function requireUser(): Promise<SessionUser> {
   return user;
 }
 
-export async function createSession(userId: string): Promise<void> {
+/** remember=false cria um cookie que expira ao fechar o navegador. */
+export async function createSession(userId: string, remember = true): Promise<void> {
   const user = await prisma.user.findUnique({
     where: { id: userId },
     select: { id: true, role: true },
@@ -47,7 +48,7 @@ export async function createSession(userId: string): Promise<void> {
     secure: process.env.NODE_ENV === "production",
     sameSite: "lax",
     path: "/",
-    maxAge: SESSION_MAX_AGE_SECONDS,
+    ...(remember ? { maxAge: SESSION_MAX_AGE_SECONDS } : {}),
   });
 }
 
