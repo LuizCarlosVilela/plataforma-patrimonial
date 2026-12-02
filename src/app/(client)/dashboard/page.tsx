@@ -44,6 +44,12 @@ export default async function DashboardPage({
         />
       )}
 
+      {show.has("networth") && data.ownership && (
+        <p data-testid="ownership" className="-mt-3 mb-6 text-xs text-slate-400">
+          Contas pessoais {formatBRL(data.ownership.personal)} · Contas da empresa {formatBRL(data.ownership.business)}
+        </p>
+      )}
+
       {data.accountsCount === 0 && (
         <div
           data-testid="dashboard-empty-accounts"

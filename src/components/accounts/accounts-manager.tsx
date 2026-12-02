@@ -122,6 +122,7 @@ export function AccountsManager({ initialAccounts }: { initialAccounts: AccountD
                     <p className="font-medium text-white truncate">{account.name}</p>
                     <p className="text-xs text-slate-400">
                       {ACCOUNT_TYPE_LABELS[account.type]}
+                      {account.isBusiness && " · Empresa"}
                       {account.bankName && ` · ${account.bankName}`}
                       {account.brand && ` · ${account.brand}`}
                       {account.lastFourDigits && ` •••• ${account.lastFourDigits}`}

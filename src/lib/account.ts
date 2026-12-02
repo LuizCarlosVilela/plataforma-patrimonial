@@ -8,6 +8,7 @@ export interface AccountDTO {
   type: AccountTypeValue;
   currentBalance: number;
   currency: string;
+  isBusiness: boolean;
   creditLimit: number | null;
   closingDay: number | null;
   dueDay: number | null;
@@ -24,6 +25,7 @@ export function toAccountDTO(a: Account): AccountDTO {
     type: a.type,
     currentBalance: Number(a.currentBalance),
     currency: a.currency,
+    isBusiness: a.isBusiness,
     creditLimit: a.creditLimit === null ? null : Number(a.creditLimit),
     closingDay: a.closingDay,
     dueDay: a.dueDay,
