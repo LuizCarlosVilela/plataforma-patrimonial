@@ -4,52 +4,76 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { getPrisma } from "@/lib/prisma";
 import { requireUser } from "@/server/auth/session";
-
-export type AccountTypeValue =
-  | "CHECKING"
-  | "SAVINGS"
-  | "CREDIT_CARD"
-  | "INVESTMENT"
-  | "CASH"
-  | "OTHER";
-
-export interface AccountDTO {
-  id: string;
-  name: string;
-  type: AccountTypeValue;
-  currentBalance: number;
-  currency: string;
-}
+import { toAccountDTO, type AccountDTO } from "@/lib/account";
 
 export type AccountResult =
   | { ok: true; account: AccountDTO }
   | { ok: false; error: string };
 export type DeleteResult = { ok: true } | { ok: false; error: string };
 
-const accountSchema = z.object({
-  name: z.string().trim().min(1, "Informe o nome da conta").max(100, "Nome muito longo"),
-  type: z.enum(["CHECKING", "SAVINGS", "CREDIT_CARD", "INVESTMENT", "CASH", "OTHER"], {
-    message: "Tipo de conta inválido",
-  }),
-  balance: z.number({ message: "Saldo inválido" }).finite("Saldo inválido"),
-});
+const day = z
+  .number({ message: "Dia inválido" })
+  .int("Dia inválido")
+  .min(1, "O dia deve estar entre 1 e 31")
+  .max(31, "O dia deve estar entre 1 e 31");
+
+const accountSchema = z
+  .object({
+    name: z.string().trim().min(1, "Informe o nome da conta").max(100, "Nome muito longo"),
+    type: z.enum(["CHECKING", "SAVINGS", "CREDIT_CARD", "INVESTMENT", "CASH", "OTHER"], {
+      message: "Tipo de conta inválido",
+    }),
+    balance: z.number({ message: "Saldo inválido" }).finite("Saldo inválido"),
+    creditLimit: z.number({ message: "Limite inválido" }).min(0, "Limite inválido").optional(),
+    closingDay: day.optional(),
+    dueDay: day.optional(),
+    brand: z.string().max(30).optional(),
+    lastFourDigits: z
+      .string()
+      .regex(/^\d{4}$/, "Informe os 4 últimos dígitos do cartão")
+      .optional(),
+    paymentAccountId: z.string().min(1).optional(),
+  })
+  .superRefine((data, ctx) => {
+    if (data.type !== "CREDIT_CARD") return;
+    const required = [
+      ["creditLimit", "Informe o limite do cartão"],
+      ["closingDay", "Informe o dia de fechamento"],
+      ["dueDay", "Informe o dia de vencimento"],
+    ] as const;
+    for (const [key, message] of required) {
+      if (data[key] === undefined) ctx.addIssue({ code: "custom", path: [key], message });
+    }
+  });
 
 export type AccountInput = z.input<typeof accountSchema>;
 
-function toDTO(a: {
-  id: string;
-  name: string;
-  type: AccountTypeValue;
-  currentBalance: { toString(): string };
-  currency: string;
-}): AccountDTO {
+/** Campos de cartão; zerados quando a conta não é um cartão. */
+function cardFields(data: z.output<typeof accountSchema>) {
+  const isCard = data.type === "CREDIT_CARD";
   return {
-    id: a.id,
-    name: a.name,
-    type: a.type,
-    currentBalance: Number(a.currentBalance.toString()),
-    currency: a.currency,
+    creditLimit: isCard ? data.creditLimit : null,
+    closingDay: isCard ? data.closingDay : null,
+    dueDay: isCard ? data.dueDay : null,
+    brand: isCard ? (data.brand ?? null) : null,
+    lastFourDigits: isCard ? (data.lastFourDigits ?? null) : null,
+    paymentAccountId: isCard ? (data.paymentAccountId ?? null) : null,
   };
+}
+
+/** A conta que paga a fatura precisa ser do próprio usuário e não pode ser um cartão. */
+async function invalidPaymentAccount(
+  userId: string,
+  data: z.output<typeof accountSchema>,
+  selfId?: string,
+): Promise<boolean> {
+  if (data.type !== "CREDIT_CARD" || !data.paymentAccountId) return false;
+  if (data.paymentAccountId === selfId) return true;
+  const found = await getPrisma().account.findFirst({
+    where: { id: data.paymentAccountId, userId, type: { not: "CREDIT_CARD" } },
+    select: { id: true },
+  });
+  return !found;
 }
 
 function revalidateAll() {
@@ -63,7 +87,7 @@ export async function listAccounts(): Promise<AccountDTO[]> {
     where: { userId: user.id },
     orderBy: { createdAt: "desc" },
   });
-  return rows.map(toDTO);
+  return rows.map(toAccountDTO);
 }
 
 export async function createAccount(input: AccountInput): Promise<AccountResult> {
@@ -73,6 +97,9 @@ export async function createAccount(input: AccountInput): Promise<AccountResult>
     return { ok: false, error: parsed.error.issues[0]?.message ?? "Dados inválidos" };
   }
   try {
+    if (await invalidPaymentAccount(user.id, parsed.data)) {
+      return { ok: false, error: "Conta de pagamento inválida" };
+    }
     const account = await getPrisma().account.create({
       data: {
         userId: user.id,
@@ -80,10 +107,11 @@ export async function createAccount(input: AccountInput): Promise<AccountResult>
         type: parsed.data.type,
         initialBalance: parsed.data.balance,
         currentBalance: parsed.data.balance,
+        ...cardFields(parsed.data),
       },
     });
     revalidateAll();
-    return { ok: true, account: toDTO(account) };
+    return { ok: true, account: toAccountDTO(account) };
   } catch {
     return { ok: false, error: "Não foi possível criar a conta" };
   }
@@ -96,19 +124,30 @@ export async function updateAccount(id: string, input: AccountInput): Promise<Ac
     return { ok: false, error: parsed.error.issues[0]?.message ?? "Dados inválidos" };
   }
   try {
+    if (await invalidPaymentAccount(user.id, parsed.data, id)) {
+      return { ok: false, error: "Conta de pagamento inválida" };
+    }
     const result = await getPrisma().account.updateMany({
       where: { id, userId: user.id },
       data: {
         name: parsed.data.name,
         type: parsed.data.type,
         currentBalance: parsed.data.balance,
+        ...cardFields(parsed.data),
       },
     });
     if (result.count === 0) return { ok: false, error: "Conta não encontrada" };
+    // Se a conta virou cartão, ela deixa de poder pagar a fatura de outros cartões.
+    if (parsed.data.type === "CREDIT_CARD") {
+      await getPrisma().account.updateMany({
+        where: { paymentAccountId: id, userId: user.id },
+        data: { paymentAccountId: null },
+      });
+    }
     const account = await getPrisma().account.findFirst({ where: { id, userId: user.id } });
     if (!account) return { ok: false, error: "Conta não encontrada" };
     revalidateAll();
-    return { ok: true, account: toDTO(account) };
+    return { ok: true, account: toAccountDTO(account) };
   } catch {
     return { ok: false, error: "Não foi possível atualizar a conta" };
   }

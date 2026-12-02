@@ -77,6 +77,16 @@ model Account {
   color             String?
   icon              String?
 
+  // Campos usados apenas quando type = CREDIT_CARD
+  creditLimit       Decimal?     @db.Decimal(15, 2) @map("credit_limit")
+  closingDay        Int?         @map("closing_day")
+  dueDay            Int?         @map("due_day")
+  brand             String?
+  lastFourDigits    String?      @map("last_four_digits")
+  paymentAccountId  String?      @map("payment_account_id")
+  paymentAccount    Account?     @relation("CardPaymentAccount", fields: [paymentAccountId], references: [id], onDelete: SetNull)
+  paidCards         Account[]    @relation("CardPaymentAccount")
+
   isManual          Boolean      @default(true) @map("is_manual")
   openFinanceItemId String?      @map("open_finance_item_id")
   lastSyncedAt      DateTime?    @map("last_synced_at")
@@ -87,6 +97,7 @@ model Account {
   updatedAt         DateTime     @updatedAt @map("updated_at")
 
   @@index([userId])
+  @@index([paymentAccountId])
   @@map("accounts")
 }
 
