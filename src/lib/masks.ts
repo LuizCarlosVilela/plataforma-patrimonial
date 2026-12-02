@@ -17,3 +17,25 @@ export function maskPhone(value: string): string {
   const split = d.length === 11 ? 5 : 4;
   return rest.length <= split ? area + rest : `${area}${rest.slice(0, split)}-${rest.slice(split)}`;
 }
+
+/** Reais com milhar: "1234567,5" → "1.234.567,5". Os centavos só entram depois da vírgula. */
+export function maskMoney(value: string, allowNegative = false): string {
+  const negative = allowNegative && value.trim().startsWith("-");
+  const [integer, ...rest] = value.replace(/[^\d,]/g, "").split(",");
+  const whole = integer.replace(/^0+(?=\d)/, "").slice(0, 12).replace(/\B(?=(\d{3})+(?!\d))/g, ".");
+  const cents = rest.length ? `,${rest.join("").slice(0, 2)}` : "";
+  return (negative ? "-" : "") + (whole || (cents ? "0" : "")) + cents;
+}
+
+/** Número → "1.234,56". */
+export function formatMoney(value: number): string {
+  return value.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
+
+/** Aceita "1.234,56", "1234,56", "1.234" e "1234.56"; retorna NaN para vazio ou inválido. */
+export function parseMoney(value: string): number {
+  let raw = value.replace(/R\$|\s/g, "");
+  if (raw.includes(",")) raw = raw.replace(/\./g, "").replace(",", ".");
+  else if (/^-?\d{1,3}(\.\d{3})+$/.test(raw)) raw = raw.replace(/\./g, "");
+  return raw ? Number(raw) : Number.NaN;
+}

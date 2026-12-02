@@ -1,5 +1,7 @@
 "use client";
 
+import { MoneyInput } from "@/components/forms/money-input";
+import { parseMoney } from "@/lib/masks";
 import { useState } from "react";
 import { X, Plus, Minus, CreditCard, Landmark, TrendingUp, Wallet, Car, Home, Utensils, HeartPulse, Gamepad2 } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -63,7 +65,7 @@ export function TransactionModal({ isOpen, onClose, accounts, categories, initia
         accountId,
         categoryId: categoryId || undefined,
         type,
-        amount: parseFloat(amount),
+        amount: parseMoney(amount),
         description,
         date: new Date(date).toISOString(),
         notes: notes || undefined,
@@ -143,13 +145,10 @@ export function TransactionModal({ isOpen, onClose, accounts, categories, initia
           {/* Valor */}
           <div>
             <label className="block text-xs font-medium text-slate-400 mb-2">Valor</label>
-            <input
-              type="number"
-              step="0.01"
-              min="0.01"
+            <MoneyInput
               data-testid="tx-amount"
               value={amount}
-              onChange={(e) => setAmount(e.target.value)}
+              onValueChange={setAmount}
               className="w-full bg-slate-900 border border-slate-700 rounded-xl px-4 py-3 text-white placeholder-slate-500 focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500"
               placeholder="0,00"
               required

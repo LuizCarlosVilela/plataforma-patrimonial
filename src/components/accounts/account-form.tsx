@@ -1,5 +1,7 @@
 "use client";
 
+import { MoneyInput } from "@/components/forms/money-input";
+import { formatMoney, parseMoney } from "@/lib/masks";
 import { useState, useTransition } from "react";
 import { createAccount, updateAccount } from "@/server/actions/accounts";
 import type { AccountDTO, AccountTypeValue } from "@/lib/account";
@@ -26,8 +28,8 @@ interface AccountFormProps {
 export function AccountForm({ account, accounts, onDone, onCancel }: AccountFormProps) {
   const [name, setName] = useState(account?.name ?? "");
   const [type, setType] = useState<AccountTypeValue>(account?.type ?? "CHECKING");
-  const [balance, setBalance] = useState(account ? String(account.currentBalance) : "0");
-  const [creditLimit, setCreditLimit] = useState(account?.creditLimit?.toString() ?? "");
+  const [balance, setBalance] = useState(formatMoney(account?.currentBalance ?? 0));
+  const [creditLimit, setCreditLimit] = useState(account?.creditLimit != null ? formatMoney(account.creditLimit) : "");
   const [closingDay, setClosingDay] = useState(account?.closingDay?.toString() ?? "");
   const [dueDay, setDueDay] = useState(account?.dueDay?.toString() ?? "");
   const [bankName, setBankName] = useState(account?.bankName ?? "");
@@ -42,13 +44,13 @@ export function AccountForm({ account, accounts, onDone, onCancel }: AccountForm
   function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     setError(null);
-    const value = Number(balance.replace(",", "."));
+    const value = parseMoney(balance);
     if (!Number.isFinite(value)) {
       setError("Saldo inválido");
       return;
     }
     startTransition(async () => {
-      const optionalNumber = (v: string) => (v.trim() ? Number(v.replace(",", ".")) : undefined);
+      const optionalNumber = (v: string) => (v.trim() ? parseMoney(v) : undefined);
       const input = {
         name,
         type,
@@ -114,15 +116,12 @@ export function AccountForm({ account, accounts, onDone, onCancel }: AccountForm
           <label htmlFor="account-balance" className="block text-xs text-slate-400 mb-1">
             {isCard ? "Fatura em aberto (R$)" : "Saldo (R$)"}
           </label>
-          <input
+          <MoneyInput allowNegative
             id="account-balance"
             data-testid="account-balance"
             className={field}
-            type="number"
-            step="0.01"
-            inputMode="decimal"
             value={balance}
-            onChange={(e) => setBalance(e.target.value)}
+            onValueChange={setBalance}
             required
           />
         </div>
@@ -139,16 +138,12 @@ export function AccountForm({ account, accounts, onDone, onCancel }: AccountForm
             <label htmlFor="card-limit" className="block text-xs text-slate-400 mb-1">
               Limite (R$)
             </label>
-            <input
+            <MoneyInput
               id="card-limit"
               data-testid="card-limit"
               className={field}
-              type="number"
-              step="0.01"
-              min="0"
-              inputMode="decimal"
               value={creditLimit}
-              onChange={(e) => setCreditLimit(e.target.value)}
+              onValueChange={setCreditLimit}
               required
             />
           </div>

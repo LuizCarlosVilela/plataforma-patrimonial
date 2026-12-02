@@ -1,5 +1,7 @@
 "use client";
 
+import { MoneyInput } from "@/components/forms/money-input";
+import { formatMoney, parseMoney } from "@/lib/masks";
 import { useState, useTransition } from "react";
 import { Plus, Target, Trash2 } from "lucide-react";
 import {
@@ -44,7 +46,7 @@ function GoalForm({
   function submit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     setError(null);
-    const value = Number(target.replace(",", "."));
+    const value = parseMoney(target);
     if (!Number.isFinite(value)) {
       setError("Valor alvo inválido");
       return;
@@ -80,16 +82,12 @@ function GoalForm({
           <label htmlFor="goal-target" className="block text-xs text-slate-400 mb-1">
             Valor alvo (R$)
           </label>
-          <input
+          <MoneyInput
             id="goal-target"
             data-testid="goal-target"
             className={field}
-            type="number"
-            step="0.01"
-            min="0.01"
-            inputMode="decimal"
             value={target}
-            onChange={(e) => setTarget(e.target.value)}
+            onValueChange={setTarget}
             required
           />
         </div>
@@ -177,7 +175,7 @@ function GoalItem({
   function contribute(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     setError(null);
-    const value = Number(amount.replace(",", "."));
+    const value = parseMoney(amount);
     if (!Number.isFinite(value) || value <= 0) {
       setError("Informe um valor maior que zero");
       return;
@@ -280,17 +278,13 @@ function GoalItem({
         <p className="text-xs text-slate-400">Acompanha o saldo da conta {goal.accountName}</p>
       ) : (
       <form onSubmit={contribute} className="flex gap-2">
-        <input
+        <MoneyInput
           data-testid="goal-contribute-amount"
           aria-label="Valor do aporte"
           className={field}
-          type="number"
-          step="0.01"
-          min="0.01"
-          inputMode="decimal"
           placeholder="Valor do aporte"
           value={amount}
-          onChange={(e) => setAmount(e.target.value)}
+          onValueChange={setAmount}
         />
         <button
           type="submit"
