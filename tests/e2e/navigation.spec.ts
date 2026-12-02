@@ -39,7 +39,7 @@ test.describe('Navegação', () => {
       await page.goto('/dashboard');
       await page.locator(`nav a[href="${href}"]:visible, aside a[href="${href}"]:visible`).first().click();
       await page.waitForLoadState('domcontentloaded');
-      await expect(page.getByText(/404|not found|não encontrad/i)).toHaveCount(0);
+      await expect(page.getByText(/\b404\b|not found|não encontrad/i)).toHaveCount(0);
       expect(page.url(), `após clicar ${href}`).not.toMatch(/\/client\//);
     }
   });
