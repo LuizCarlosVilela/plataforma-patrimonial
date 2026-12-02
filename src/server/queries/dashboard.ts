@@ -10,6 +10,8 @@ export interface DashboardData {
   totalAssets: number;
   totalLiabilities: number;
   accountsCount: number;
+  /** Saldo das contas por dono; null quando não há conta da empresa. */
+  ownership: { personal: number; business: number } | null;
   /** Receitas menos despesas do mês corrente; null sem movimento. */
   monthFlow: number | null;
   goals: Array<{
@@ -39,7 +41,7 @@ export async function getDashboardData(userId: string, month: string): Promise<D
   const nextMonth = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1));
 
   const [accounts, items, goals, recent, monthTotals] = await Promise.all([
-    prisma.account.findMany({ where: { userId }, select: { type: true, currentBalance: true } }),
+    prisma.account.findMany({ where: { userId }, select: { type: true, currentBalance: true, isBusiness: true } }),
     prisma.patrimonyItem.findMany({ where: { userId }, select: { kind: true, value: true } }),
     prisma.goal.findMany({
       where: { userId },
@@ -71,6 +73,12 @@ export async function getDashboardData(userId: string, month: string): Promise<D
     totalAssets: assets,
     totalLiabilities: liabilities,
     accountsCount: accounts.length,
+    ownership: accounts.some((a) => a.isBusiness)
+      ? {
+          personal: computeNetWorth(accounts.filter((a) => !a.isBusiness), []).netWorth,
+          business: computeNetWorth(accounts.filter((a) => a.isBusiness), []).netWorth,
+        }
+      : null,
     goals: goals.map((g) => ({
       id: g.id,
       title: g.title,

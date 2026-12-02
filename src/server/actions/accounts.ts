@@ -34,6 +34,7 @@ const accountSchema = z
       .regex(/^\d{4}$/, "Informe os 4 últimos dígitos do cartão")
       .optional(),
     paymentAccountId: z.string().min(1).optional(),
+    isBusiness: z.boolean().optional(),
   })
   .superRefine((data, ctx) => {
     if (data.type !== "CREDIT_CARD") return;
@@ -106,6 +107,7 @@ export async function createAccount(input: AccountInput): Promise<AccountResult>
         userId: user.id,
         name: parsed.data.name,
         type: parsed.data.type,
+        isBusiness: parsed.data.isBusiness ?? false,
         initialBalance: parsed.data.balance,
         currentBalance: parsed.data.balance,
         bankName: parsed.data.bankName || null,
@@ -134,6 +136,7 @@ export async function updateAccount(id: string, input: AccountInput): Promise<Ac
       data: {
         name: parsed.data.name,
         type: parsed.data.type,
+        isBusiness: parsed.data.isBusiness,
         currentBalance: parsed.data.balance,
         bankName: parsed.data.bankName || null,
         ...cardFields(parsed.data),

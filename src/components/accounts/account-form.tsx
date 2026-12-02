@@ -36,6 +36,7 @@ export function AccountForm({ account, accounts, onDone, onCancel }: AccountForm
   const [brand, setBrand] = useState(account?.brand ?? "");
   const [lastFour, setLastFour] = useState(account?.lastFourDigits ?? "");
   const [paymentAccountId, setPaymentAccountId] = useState(account?.paymentAccountId ?? "");
+  const [isBusiness, setIsBusiness] = useState(account?.isBusiness ?? false);
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
   const isCard = type === "CREDIT_CARD";
@@ -55,6 +56,7 @@ export function AccountForm({ account, accounts, onDone, onCancel }: AccountForm
         name,
         type,
         balance: value,
+        isBusiness,
         bankName: bankName || undefined,
         ...(isCard && {
           creditLimit: optionalNumber(creditLimit),
@@ -131,6 +133,21 @@ export function AccountForm({ account, accounts, onDone, onCancel }: AccountForm
           Banco ou instituição (opcional)
         </label>
         <BankSelect value={bankName} onChange={setBankName} className={field} />
+      </div>
+      <div>
+        <label htmlFor="account-owner" className="block text-xs text-slate-400 mb-1">
+          De quem é
+        </label>
+        <select
+          id="account-owner"
+          data-testid="account-owner"
+          className={field}
+          value={isBusiness ? "business" : "personal"}
+          onChange={(e) => setIsBusiness(e.target.value === "business")}
+        >
+          <option value="personal">Pessoal</option>
+          <option value="business">Empresa</option>
+        </select>
       </div>
       {isCard && (
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
