@@ -1,4 +1,7 @@
+import { cookies } from "next/headers";
 import { ActionForm } from "@/components/forms/action-form";
+import { HOME_SECTIONS, homeCookieName, parseHomeSections } from "@/lib/home-sections";
+import { saveHomeSections } from "@/server/actions/home";
 import { MaskedInput } from "@/components/forms/masked-input";
 import { fieldClass } from "@/lib/form";
 import { getPrisma } from "@/lib/prisma";
@@ -12,6 +15,7 @@ export default async function ProfilePage() {
     select: { name: true, email: true, cpf: true, phone: true, birthDate: true, occupation: true, maritalStatus: true },
   });
   const label = "text-xs text-slate-400 block";
+  const visible = parseHomeSections((await cookies()).get(homeCookieName(user.id))?.value);
 
   return (
     <div className="space-y-4">
@@ -32,6 +36,24 @@ export default async function ProfilePage() {
             ))}
           </select>
         </label>
+      </ActionForm>
+
+      <h2 className="text-lg font-semibold text-white pt-2">Tela inicial</h2>
+      <p className="text-sm text-slate-400">Escolha o que aparece no Início. A escolha vale para este aparelho.</p>
+      <ActionForm action={saveHomeSections} submitLabel="Salvar tela inicial" testId="home-form">
+        {HOME_SECTIONS.map((s) => (
+          <label key={s.id} className="flex items-center gap-3 text-sm text-slate-100">
+            {/* a key recria a caixa com o valor salvo depois que a action limpa o formulário */}
+            <input
+              key={String(visible.has(s.id))}
+              type="checkbox"
+              name={s.id}
+              defaultChecked={visible.has(s.id)}
+              className="w-4 h-4 accent-[#b08a3e]"
+            />
+            {s.label}
+          </label>
+        ))}
       </ActionForm>
     </div>
   );

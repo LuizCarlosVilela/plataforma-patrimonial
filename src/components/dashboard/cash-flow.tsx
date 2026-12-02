@@ -43,8 +43,8 @@ export async function CashFlow({ userId, month, view }: { userId: string; month:
   const top = [...byCategory].sort((a, b) => b[1] - a[1]).slice(0, 5);
 
   const cards = [
-    { id: "income", label: "Entradas", value: sum.income, color: "text-emerald-400", href: "/transactions?type=INCOME" },
-    { id: "expense", label: "Gastos", value: sum.expense, color: "text-rose-400", href: "/transactions?type=EXPENSE" },
+    { id: "income", label: "Entradas", value: sum.income, color: "text-emerald-400", href: `/transactions?type=INCOME&month=${month}` },
+    { id: "expense", label: "Gastos", value: sum.expense, color: "text-rose-400", href: `/transactions?type=EXPENSE&month=${month}` },
     { id: "investment", label: "Investimentos", value: sum.investment, color: "text-sky-400", href: "/reports" },
     { id: "balance", label: "Saldo", value: sum.balance, color: "text-white", href: "/reports" },
   ];

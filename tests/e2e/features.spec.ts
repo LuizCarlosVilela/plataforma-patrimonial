@@ -126,6 +126,8 @@ test('meta acompanha o saldo da conta e recorrência vencida é lançada uma vez
   // O lançamento original mais o do mês corrente; recarregar não duplica.
   await page.reload();
   await page.reload();
+  await expect(page.getByTestId('tx-row')).toHaveCount(1);
+  await page.goto('/transactions?month=all');
   await expect(page.getByTestId('tx-row')).toHaveCount(2);
   await page.goto('/goals');
   await expect(page.getByTestId('goal-item')).toContainText(/2\.800,00/);

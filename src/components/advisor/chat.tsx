@@ -147,18 +147,22 @@ export function ConciergeChat() {
     } catch {}
   }
 
+  // No celular o chat ocupa a tela toda acima do menu inferior, com o campo sempre à vista.
   return (
-    <div className="flex flex-col h-[calc(100dvh-5rem)] max-w-2xl mx-auto w-full">
+    <div
+      data-testid="chat-screen"
+      className="fixed inset-x-0 top-0 bottom-[65px] z-30 flex flex-col bg-slate-950 md:static md:z-auto md:h-[calc(100dvh-10rem)] max-w-2xl mx-auto w-full"
+    >
       <header className="flex items-center justify-between px-4 py-3 border-b border-slate-800">
         <div className="flex items-center gap-2 text-white font-semibold">
           <Sparkles className="w-5 h-5 text-indigo-400" /> Concierge
           {fallback && (
-            <span className="text-[10px] font-normal px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300">
+            <span className="whitespace-nowrap text-[10px] font-normal px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300">
               modo básico
             </span>
           )}
         </div>
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-3 whitespace-nowrap">
           <button
             type="button"
             data-testid="chat-history"
@@ -219,7 +223,9 @@ export function ConciergeChat() {
         </ul>
       )}
 
-      <div className="flex-1 overflow-y-auto px-4 py-4 space-y-3">
+      <div className="flex-1 min-h-0 overflow-y-auto px-4 py-4 flex flex-col gap-3">
+        {/* empurra a conversa para perto do campo, como em um app de mensagens */}
+        <div className="mt-auto" />
         {messages.length === 0 && (
           <div className="text-center text-slate-400 text-sm space-y-4 pt-8">
             <p>Olá! Sou seu concierge financeiro. Pergunte sobre seu patrimônio, gastos, contas e metas.</p>
@@ -275,14 +281,14 @@ export function ConciergeChat() {
           onChange={(e) => setInput(e.target.value)}
           maxLength={2000}
           placeholder="Pergunte algo…"
-          className="flex-1 min-w-0 rounded-full bg-slate-900 border border-slate-700 px-4 py-2 text-sm text-white outline-none focus:border-indigo-500"
+          className="flex-1 min-w-0 rounded-full bg-slate-900 border border-slate-700 px-4 py-2.5 text-base md:text-sm text-white outline-none focus:border-indigo-500"
         />
         <button
           type="submit"
           data-testid="chat-send"
           disabled={loading || !input.trim()}
           aria-label="Enviar"
-          className="rounded-full bg-indigo-600 p-2.5 text-white disabled:opacity-40"
+          className="shrink-0 self-center rounded-full bg-indigo-600 p-3 text-white disabled:opacity-40"
         >
           <Send className="w-4 h-4" />
         </button>

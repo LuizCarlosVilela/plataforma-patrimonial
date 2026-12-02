@@ -42,7 +42,7 @@ export function TransactionModal({ isOpen, onClose, accounts, categories, initia
   const [type, setType] = useState<"INCOME" | "EXPENSE">(initialType ?? "EXPENSE");
   const [amount, setAmount] = useState("");
   const [description, setDescription] = useState("");
-  const [date, setDate] = useState(new Date().toISOString().split("T")[0]);
+  const [date, setDate] = useState(new Date().toLocaleDateString("en-CA"));
   const [accountId, setAccountId] = useState("");
   const [categoryId, setCategoryId] = useState("");
   const [notes, setNotes] = useState("");
@@ -84,7 +84,7 @@ export function TransactionModal({ isOpen, onClose, accounts, categories, initia
   const resetForm = () => {
     setAmount("");
     setDescription("");
-    setDate(new Date().toISOString().split("T")[0]);
+    setDate(new Date().toLocaleDateString("en-CA"));
     setAccountId("");
     setCategoryId("");
     setNotes("");
