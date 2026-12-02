@@ -7,12 +7,12 @@ interface NetWorthCardProps {
   netWorth: number;
   totalAssets: number;
   totalLiabilities: number;
-  monthChange?: number | null;
+  monthFlow?: number | null;
   className?: string;
 }
 
-export function NetWorthCard({ netWorth, totalAssets, totalLiabilities, monthChange, className }: NetWorthCardProps) {
-  const up = (monthChange ?? 0) >= 0;
+export function NetWorthCard({ netWorth, totalAssets, totalLiabilities, monthFlow, className }: NetWorthCardProps) {
+  const up = (monthFlow ?? 0) >= 0;
   const ChangeIcon = up ? ArrowUpRight : ArrowDownRight;
 
   return (
@@ -23,11 +23,11 @@ export function NetWorthCard({ netWorth, totalAssets, totalLiabilities, monthCha
           <h2 data-testid="net-worth" className={cn("text-3xl font-bold mt-2", netWorth >= 0 ? "text-slate-100" : "text-rose-400")}>
             {formatBRL(netWorth)}
           </h2>
-          {monthChange != null && (
+          {monthFlow != null && (
             <p className={cn("text-xs font-medium mt-1 flex items-center gap-1", up ? "text-emerald-400" : "text-rose-400")}>
               <ChangeIcon className="w-3 h-3" />
               {up ? "+" : ""}
-              {monthChange.toFixed(1)}% este mês
+              {formatBRL(monthFlow)} de saldo no mês
             </p>
           )}
         </div>

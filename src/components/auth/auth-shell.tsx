@@ -27,7 +27,7 @@ export function AuthShell({ brand, children }: { brand: React.ReactNode; childre
 }
 
 export const authInputClass =
-  "w-full pl-9 pr-4 py-2.5 bg-slate-950 border border-slate-700 rounded-lg text-sm text-slate-100 placeholder-slate-500 focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500";
+  "w-full pl-9 pr-4 py-2.5 bg-slate-950 border border-slate-700 rounded-lg text-base md:text-sm text-slate-100 placeholder-slate-500 focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500";
 export const authLabelClass = "block text-xs font-medium text-slate-300 mb-1.5";
 export const authSubmitClass =
   "w-full py-2.5 rounded-lg font-medium text-sm bg-indigo-600 shadow-gold flex items-center justify-center gap-2 active:scale-[0.98] disabled:opacity-60 disabled:cursor-not-allowed";

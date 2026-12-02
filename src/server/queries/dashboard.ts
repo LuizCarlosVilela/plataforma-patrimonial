@@ -9,8 +9,8 @@ export interface DashboardData {
   totalAssets: number;
   totalLiabilities: number;
   accountsCount: number;
-  /** Variação percentual do patrimônio no mês corrente; null sem base de comparação. */
-  monthChange: number | null;
+  /** Receitas menos despesas do mês corrente; null sem movimento. */
+  monthFlow: number | null;
   goals: Array<{
     id: string;
     title: string;
@@ -63,11 +63,9 @@ export async function getDashboardData(userId: string): Promise<DashboardData> {
 
   const total = (type: string) => Number(monthTotals.find((t) => t.type === type)?._sum.amount ?? 0);
   const delta = total("INCOME") - total("EXPENSE");
-  const previous = netWorth - delta;
-  const monthChange = delta !== 0 && previous > 0 ? (delta / previous) * 100 : null;
 
   return {
-    monthChange,
+    monthFlow: delta === 0 ? null : delta,
     netWorth,
     totalAssets: assets,
     totalLiabilities: liabilities,

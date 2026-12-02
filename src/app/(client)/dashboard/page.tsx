@@ -34,7 +34,7 @@ export default async function DashboardPage({
         netWorth={data.netWorth}
         totalAssets={data.totalAssets}
         totalLiabilities={data.totalLiabilities}
-        monthChange={data.monthChange}
+        monthFlow={data.monthFlow}
         className="mb-6"
       />
 
@@ -106,16 +106,12 @@ export default async function DashboardPage({
         <h3 className={`${sectionTitle} mb-3`}>Método MAPA — Diagnóstico Atual</h3>
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
           {ORBITS.map(({ num, title, desc, icon: Icon }) => (
-            <Link
-              key={num}
-              href="/diagnostic"
-              className="relative overflow-hidden bg-slate-900 border border-indigo-500/25 hover:border-indigo-500/50 rounded-xl p-5"
-            >
+            <div key={num} className="relative overflow-hidden bg-slate-900 border border-indigo-500/25 rounded-xl p-5">
               <span className="absolute top-3 right-3 text-3xl font-bold text-indigo-400/20">{num}</span>
               <Icon className="w-5 h-5 text-indigo-400 mb-3" />
               <p className="text-sm font-semibold text-slate-100">{title}</p>
               <p className="text-xs text-slate-400 mt-1">{desc}</p>
-            </Link>
+            </div>
           ))}
         </div>
       </section>
