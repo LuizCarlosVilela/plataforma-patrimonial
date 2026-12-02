@@ -1,4 +1,5 @@
 import { ActionForm } from "@/components/forms/action-form";
+import { MaskedInput } from "@/components/forms/masked-input";
 import { fieldClass } from "@/lib/form";
 import { getPrisma } from "@/lib/prisma";
 import { saveProfile } from "@/server/actions/profile";
@@ -18,8 +19,8 @@ export default async function ProfilePage() {
       <p className="text-sm text-slate-400">{p.email}. Apenas o nome é obrigatório.</p>
       <ActionForm action={saveProfile} submitLabel="Salvar perfil" testId="profile-form">
         <label className={label}>Nome<input name="name" defaultValue={p.name} required maxLength={100} className={fieldClass} /></label>
-        <label className={label}>CPF<input name="cpf" defaultValue={p.cpf ?? ""} inputMode="numeric" maxLength={14} className={fieldClass} /></label>
-        <label className={label}>Celular<input name="phone" defaultValue={p.phone ?? ""} maxLength={20} className={fieldClass} /></label>
+        <label className={label}>CPF<MaskedInput mask="cpf" name="cpf" defaultValue={p.cpf ?? ""} className={fieldClass} /></label>
+        <label className={label}>Celular<MaskedInput mask="phone" name="phone" defaultValue={p.phone ?? ""} className={fieldClass} /></label>
         <label className={label}>Data de nascimento<input name="birthDate" type="date" defaultValue={p.birthDate?.toISOString().slice(0, 10) ?? ""} className={fieldClass} /></label>
         <label className={label}>Profissão<input name="occupation" defaultValue={p.occupation ?? ""} maxLength={80} className={fieldClass} /></label>
         <label className={label}>
