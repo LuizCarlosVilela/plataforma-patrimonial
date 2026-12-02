@@ -3,11 +3,12 @@ import { ChevronRight, Users } from "lucide-react";
 import { computeNetWorth } from "@/lib/net-worth";
 import { formatBRL } from "@/lib/utils";
 import { getPrisma } from "@/lib/prisma";
+import { authorizedClients, logAdvisorAccess } from "@/server/auth/advisor";
 
 /** Somente os clientes que autorizaram este consultor. */
-export function listClients(advisorId: string) {
-  return getPrisma().user.findMany({
-    where: { advisorId },
+export async function listClients(advisorId: string) {
+  const clients = await getPrisma().user.findMany({
+    where: authorizedClients(advisorId),
     orderBy: { name: "asc" },
     select: {
       id: true,
@@ -19,6 +20,8 @@ export function listClients(advisorId: string) {
       goals: { select: { status: true } },
     },
   });
+  await logAdvisorAccess(advisorId, clients.map((c) => c.id), "LIST_CLIENTS");
+  return clients;
 }
 
 export function ClientList({ clients }: { clients: Awaited<ReturnType<typeof listClients>> }) {

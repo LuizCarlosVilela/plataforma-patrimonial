@@ -70,6 +70,7 @@ async function main() {
       role: UserRole.CLIENT,
       planTier: PlanTier.FREE,
       advisorId: advisor.id,
+      advisorConsentAt: new Date(),
     },
   });
 

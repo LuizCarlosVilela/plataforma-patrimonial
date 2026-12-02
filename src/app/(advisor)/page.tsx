@@ -1,12 +1,12 @@
 import { ClientList, listClients } from "@/components/advisor/client-list";
 import { computeNetWorth } from "@/lib/net-worth";
 import { formatBRL } from "@/lib/utils";
-import { requireUser } from "@/server/auth/session";
+import { requireAdvisor } from "@/server/auth/advisor";
 
 export const dynamic = "force-dynamic";
 
 export default async function AdvisorDashboardPage() {
-  const user = await requireUser();
+  const user = await requireAdvisor();
   const clients = await listClients(user.id);
   const total = clients.reduce((sum, c) => sum + computeNetWorth(c.accounts, c.patrimonyItems).netWorth, 0);
   const activeGoals = clients.reduce((sum, c) => sum + c.goals.filter((g) => g.status === "IN_PROGRESS").length, 0);

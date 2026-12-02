@@ -6,18 +6,18 @@ import { goalProgress } from "@/lib/goal";
 import { maskCnpj } from "@/lib/masks";
 import { getPrisma } from "@/lib/prisma";
 import { formatBRL } from "@/lib/utils";
-import { requireUser } from "@/server/auth/session";
+import { authorizedClients, logAdvisorAccess, requireAdvisor } from "@/server/auth/advisor";
 import { getFlow } from "@/server/queries/finance";
 
 export const dynamic = "force-dynamic";
 
 export default async function AdvisorClientPage({ params }: { params: Promise<{ id: string }> }) {
-  const advisor = await requireUser();
+  const advisor = await requireAdvisor();
   const { id } = await params;
   const prisma = getPrisma();
   // O filtro por advisorId impede ver quem não autorizou este consultor. CPF e telefone não são lidos.
   const client = await prisma.user.findFirst({
-    where: { id, advisorId: advisor.id },
+    where: { id, ...authorizedClients(advisor.id) },
     select: {
       id: true,
       name: true,
@@ -31,7 +31,7 @@ export default async function AdvisorClientPage({ params }: { params: Promise<{ 
   });
   if (!client) notFound();
 
-  await prisma.advisorAuditLog.create({ data: { advisorId: advisor.id, clientId: client.id, action: "VIEW_CLIENT" } });
+  await logAdvisorAccess(advisor.id, [client.id], "VIEW_CLIENT");
 
   const month = totals(await getFlow(client.id, monthRange(parseMonth(undefined))));
   const accountsOf = (business: boolean) =>
