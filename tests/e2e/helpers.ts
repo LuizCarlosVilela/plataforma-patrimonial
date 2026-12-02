@@ -58,7 +58,7 @@ export async function registerAndLogin(page: Page, user: TestUser = uniqueUser()
 
 /** Clica no primeiro botão de logout visível (sidebar no desktop, header/menu no mobile). */
 export async function logout(page: Page): Promise<void> {
-  const btn = page.locator('[data-testid="logout-button"]:visible').first();
+  const btn = page.locator('[data-testid="logout-button"]:visible, [data-testid="header-logout-button"]:visible').first();
   await btn.click();
   await expect(page).toHaveURL(/\/login/);
 }
