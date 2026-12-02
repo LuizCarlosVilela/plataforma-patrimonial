@@ -37,6 +37,10 @@ export async function register(_prev: AuthFormState, formData: FormData): Promis
   }
   const { name, email, password } = parsed.data;
 
+  if (field(formData, "confirmPassword") !== password) {
+    return { error: "As senhas não coincidem." };
+  }
+
   const existing = await prisma.user.findUnique({ where: { email }, select: { id: true } });
   if (existing) {
     return { error: "Este e-mail já está cadastrado." };
@@ -69,7 +73,7 @@ export async function login(_prev: AuthFormState, formData: FormData): Promise<A
     return { error: "E-mail ou senha inválidos." };
   }
 
-  await createSession(user.id);
+  await createSession(user.id, field(formData, "remember") === "on");
   redirect(user.role === "CLIENT" ? "/dashboard" : "/");
 }
 

@@ -24,6 +24,7 @@ test.describe('Auth', () => {
     await page.getByTestId('register-name').fill(user.name);
     await page.getByTestId('register-email').fill(user.email);
     await page.getByTestId('register-password').fill(user.password);
+    await page.getByTestId('register-confirm').fill(user.password);
     await page.getByTestId('register-submit').click();
     await expect(page).toHaveURL(/\/register/);
     await expect(page.getByText(/já|existe|cadastrad/i).first()).toBeVisible();

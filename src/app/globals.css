@@ -1,28 +1,56 @@
 @import "tailwindcss";
 
 @theme inline {
-  --color-background: #101115;
+  --color-background: #16171b;
   --color-foreground: #efeae0;
   --font-sans: var(--font-poppins);
   --font-mono: var(--font-geist-mono);
 
-  /* Origin: neutros quentes (obsidiana → osso) no lugar da escala slate */
-  --color-slate-950: #101115;
-  --color-slate-900: #16171b;
-  --color-slate-800: #24252b;
+  /* Carvalho Group: neutros quentes no lugar da escala slate */
+  --color-slate-950: #16171b;
+  --color-slate-900: #191a1e;
+  --color-slate-800: #26272c;
   --color-slate-700: #37383f;
   --color-slate-600: #55555c;
-  --color-slate-500: #8f8b83;
-  --color-slate-400: #a9a396;
+  --color-slate-500: #86837d;
+  --color-slate-400: #86837d;
   --color-slate-300: #cfc6b4;
   --color-slate-200: #e6dfd2;
   --color-slate-100: #efeae0;
+  --color-white: #efeae0;
 
-  /* Origin: ocre como cor de ação no lugar do índigo (600 escuro o bastante para texto branco) */
+  /* Ocre como cor de ação */
   --color-indigo-300: #e0c68c;
-  --color-indigo-400: #cca85f;
-  --color-indigo-500: #9a7732;
-  --color-indigo-600: #856628;
+  --color-indigo-400: #b08a3e;
+  --color-indigo-500: #c29c50;
+  --color-indigo-600: #b08a3e;
+
+  /* Verde e vinho da paleta (clareados o bastante para leitura) */
+  --color-emerald-400: #7d9f80;
+  --color-emerald-500: #4f6b52;
+  --color-rose-400: #c4675a;
+  --color-rose-500: #9e4a3e;
+}
+
+@layer utilities {
+  /* Bordas em "linha"; variantes focus:/hover: continuam vencendo por especificidade */
+  .border-slate-800,
+  .border-slate-700 {
+    border-color: #cfc6b4;
+  }
+  /* Texto escuro sobre botões ocre */
+  .bg-indigo-600 {
+    color: #16171b;
+  }
+  .shadow-gold {
+    box-shadow: 0 0 20px rgba(176, 138, 62, 0.3);
+  }
+  .brand-grid {
+    opacity: 0.04;
+    background-image: linear-gradient(rgba(239, 234, 224, 0.5) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(239, 234, 224, 0.5) 1px, transparent 1px);
+    background-size: 40px 40px;
+  }
 }
 
 body {

@@ -37,6 +37,7 @@ export async function registerViaUI(page: Page, user: TestUser): Promise<void> {
   await page.getByTestId('register-name').fill(user.name);
   await page.getByTestId('register-email').fill(user.email);
   await page.getByTestId('register-password').fill(user.password);
+  await page.getByTestId('register-confirm').fill(user.password);
   await page.getByTestId('register-submit').click();
   await expect(page).toHaveURL(/\/login\?registered=true/);
 }
@@ -58,6 +59,8 @@ export async function registerAndLogin(page: Page, user: TestUser = uniqueUser()
 
 /** Clica no primeiro botão de logout visível (sidebar no desktop, header/menu no mobile). */
 export async function logout(page: Page): Promise<void> {
+  const menu = page.locator('[data-testid="header-menu"]:visible');
+  if ((await page.locator('[data-testid="logout-button"]:visible').count()) === 0) await menu.click();
   const btn = page.locator('[data-testid="logout-button"]:visible, [data-testid="header-logout-button"]:visible').first();
   await btn.click();
   await expect(page).toHaveURL(/\/login/);

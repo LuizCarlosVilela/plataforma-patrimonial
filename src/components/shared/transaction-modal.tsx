@@ -33,10 +33,11 @@ interface TransactionModalProps {
   onClose: () => void;
   accounts: Array<{ id: string; name: string; type: string; color?: string | null; icon?: string | null }>;
   categories: Array<{ id: string; name: string; icon?: string | null; color?: string | null }>;
+  initialType?: "INCOME" | "EXPENSE";
 }
 
-export function TransactionModal({ isOpen, onClose, accounts, categories }: TransactionModalProps) {
-  const [type, setType] = useState<"INCOME" | "EXPENSE">("EXPENSE");
+export function TransactionModal({ isOpen, onClose, accounts, categories, initialType }: TransactionModalProps) {
+  const [type, setType] = useState<"INCOME" | "EXPENSE">(initialType ?? "EXPENSE");
   const [amount, setAmount] = useState("");
   const [description, setDescription] = useState("");
   const [date, setDate] = useState(new Date().toISOString().split("T")[0]);

@@ -18,6 +18,9 @@ const CARD_BRANDS = ["Visa", "Mastercard", "Elo", "American Express", "Hipercard
 const BANKS = [
   "Banco do Brasil", "Bradesco", "BTG Pactual", "C6 Bank", "Caixa", "Inter", "Itaú", "Mercado Pago",
   "Neon", "Nubank", "PagBank", "PicPay", "Safra", "Santander", "Sicoob", "Sicredi", "XP",
+  "Avenue", "Banco BMG", "Banco Pan", "Clear", "Cora", "Daycoval", "Easynvest", "iti", "Next",
+  "Nomad", "NuInvest", "Original", "PayPal", "Payoneer", "RecargaPay", "Rico", "Sofisa Direto",
+  "Will Bank", "Wise",
 ];
 
 interface AccountFormProps {

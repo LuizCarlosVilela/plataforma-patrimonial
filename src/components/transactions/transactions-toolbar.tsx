@@ -17,15 +17,17 @@ interface Props {
   filters: TransactionFilters;
   accounts: Array<{ id: string; name: string; type: string; color?: string | null; icon?: string | null }>;
   categories: Array<{ id: string; name: string; icon?: string | null; color?: string | null }>;
+  /** Abre o modal já no tipo escolhido (atalhos do dashboard). */
+  openNew?: "INCOME" | "EXPENSE";
 }
 
 const fieldClass =
   "w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-sm text-white placeholder-slate-500 focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500";
 
-export function TransactionsToolbar({ filters, accounts, categories }: Props) {
+export function TransactionsToolbar({ filters, accounts, categories, openNew }: Props) {
   const router = useRouter();
   const pathname = usePathname();
-  const [modalOpen, setModalOpen] = useState(false);
+  const [modalOpen, setModalOpen] = useState(Boolean(openNew));
   const [q, setQ] = useState(filters.q);
 
   function apply(next: Partial<TransactionFilters>) {
@@ -138,7 +140,11 @@ export function TransactionsToolbar({ filters, accounts, categories }: Props) {
 
       <TransactionModal
         isOpen={modalOpen}
-        onClose={() => setModalOpen(false)}
+        onClose={() => {
+          setModalOpen(false);
+          if (openNew) router.replace(pathname);
+        }}
+        initialType={openNew}
         accounts={accounts}
         categories={categories}
       />
