@@ -27,3 +27,27 @@ test('conta usa a busca de bancos e mostra o ícone', async ({ page }) => {
   await page.getByTestId('account-save').click();
   await expect(page.getByTestId('account-item').getByTestId('bank-badge')).toHaveText('It');
 });
+
+test('campos de valor aplicam máscara de reais e gravam o número certo', async ({ page }) => {
+  await registerAndLogin(page);
+  await page.goto('/accounts');
+  await page.getByTestId('account-new').click();
+  await page.getByTestId('account-name').fill('Máscara');
+  const balance = page.getByTestId('account-balance');
+  await balance.clear();
+  await balance.pressSequentially('1234567,5');
+  await expect(balance).toHaveValue('1.234.567,5');
+  await balance.blur();
+  await expect(balance).toHaveValue('1.234.567,50');
+  await page.getByTestId('account-save').click();
+  await expect(page.getByTestId('account-item')).toContainText(/1\.234\.567,50/);
+
+  await page.goto('/wealth');
+  const wealth = page.getByTestId('wealth-form');
+  await wealth.getByLabel('Nome').fill('Carro');
+  await wealth.getByLabel('Valor').pressSequentially('45000,90');
+  await wealth.getByRole('button', { name: 'Adicionar' }).click();
+  await expect(page.getByText(/45\.000,90/).first()).toBeVisible();
+  // o campo esvazia junto com o restante do formulário
+  await expect(wealth.getByLabel('Valor')).toHaveValue('');
+});

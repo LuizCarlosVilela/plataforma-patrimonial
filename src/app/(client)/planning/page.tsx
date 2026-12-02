@@ -1,3 +1,4 @@
+import { MoneyInput } from "@/components/forms/money-input";
 import { ActionForm } from "@/components/forms/action-form";
 import { MonthPicker } from "@/components/dashboard/month-picker";
 import { monthRange, parseMonth, totals } from "@/lib/finance";
@@ -52,7 +53,7 @@ export default async function PlanningPage({ searchParams }: { searchParams: Pro
           {rows.map((r) => (
             <label key={r.key} className="text-xs text-slate-400">
               {r.label}
-              <input name={r.key} type="number" step="0.01" min="0" defaultValue={r.target || ""} className={fieldClass} />
+              <MoneyInput name={r.key} defaultValue={r.target || undefined} className={fieldClass} />
             </label>
           ))}
         </div>

@@ -1,5 +1,6 @@
 import { getPrisma } from "@/lib/prisma";
 import { goalProgress } from "@/lib/goal";
+import { monthRange } from "@/lib/finance";
 import { computeNetWorth } from "@/lib/net-worth";
 
 export type DashboardGoalStatus = "IN_PROGRESS" | "COMPLETED" | "PAUSED";
@@ -30,7 +31,7 @@ export interface DashboardData {
   }>;
 }
 
-export async function getDashboardData(userId: string): Promise<DashboardData> {
+export async function getDashboardData(userId: string, month: string): Promise<DashboardData> {
   const prisma = getPrisma();
 
   const now = new Date();
@@ -47,7 +48,7 @@ export async function getDashboardData(userId: string): Promise<DashboardData> {
       include: { account: { select: { currentBalance: true } } },
     }),
     prisma.transaction.findMany({
-      where: { account: { userId } },
+      where: { account: { userId }, date: monthRange(month) },
       include: { account: { select: { name: true } } },
       orderBy: [{ date: "desc" }, { createdAt: "desc" }],
       take: 5,

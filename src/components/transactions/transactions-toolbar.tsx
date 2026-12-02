@@ -19,12 +19,14 @@ interface Props {
   categories: Array<{ id: string; name: string; icon?: string | null; color?: string | null }>;
   /** Abre o modal já no tipo escolhido (atalhos do dashboard). */
   openNew?: "INCOME" | "EXPENSE";
+  /** Mês selecionado ("" = atual, "all" = todos). */
+  month?: string;
 }
 
 const fieldClass =
   "w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-sm text-white placeholder-slate-500 focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500";
 
-export function TransactionsToolbar({ filters, accounts, categories, openNew }: Props) {
+export function TransactionsToolbar({ filters, accounts, categories, openNew, month }: Props) {
   const router = useRouter();
   const pathname = usePathname();
   const [modalOpen, setModalOpen] = useState(Boolean(openNew));
@@ -38,6 +40,7 @@ export function TransactionsToolbar({ filters, accounts, categories, openNew }: 
     if (merged.q.trim()) sp.set("q", merged.q.trim());
     if (merged.from) sp.set("from", merged.from);
     if (merged.to) sp.set("to", merged.to);
+    if (month && !merged.from && !merged.to) sp.set("month", month);
     const qs = sp.toString();
     router.push(qs ? `${pathname}?${qs}` : pathname);
   }

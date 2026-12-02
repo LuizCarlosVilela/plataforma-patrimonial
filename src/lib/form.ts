@@ -1,3 +1,5 @@
+import { parseMoney } from "@/lib/masks";
+
 export interface FormState {
   error?: string;
   message?: string;
@@ -11,10 +13,9 @@ export function text(formData: FormData, name: string): string {
   return typeof v === "string" ? v.trim() : "";
 }
 
-/** Aceita "1234,56" e "1234.56"; retorna NaN para vazio ou inválido. */
+/** Valor em reais vindo do formulário; retorna NaN para vazio ou inválido. */
 export function money(formData: FormData, name: string): number {
-  const raw = text(formData, name).replace(",", ".");
-  return raw ? Number(raw) : Number.NaN;
+  return parseMoney(text(formData, name));
 }
 
 export function isValidCpf(value: string): boolean {

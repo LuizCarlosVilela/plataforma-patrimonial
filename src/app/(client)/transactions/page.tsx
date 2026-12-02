@@ -1,4 +1,7 @@
 import { Suspense } from "react";
+import Link from "next/link";
+import { MonthPicker } from "@/components/dashboard/month-picker";
+import { monthRange, parseMonth } from "@/lib/finance";
 import { ArrowUpRight, ArrowDownRight, ArrowLeftRight } from "lucide-react";
 import { getPrisma } from "@/lib/prisma";
 import { formatBRL } from "@/lib/utils";
@@ -39,6 +42,19 @@ export default async function TransactionsPage({ searchParams }: { searchParams:
   };
   const pageNum = parseInt(one(sp.page), 10);
 
+  // Sem datas escolhidas, o extrato mostra um mês (o atual por padrão) ou, a pedido, tudo.
+  const customRange = Boolean(filters.from || filters.to);
+  const allPeriods = !customRange && one(sp.month) === "all";
+  const month = parseMonth(sp.month);
+  const range = monthRange(month);
+  const period = customRange
+    ? { from: filters.from, to: filters.to }
+    : allPeriods
+      ? {}
+      : { from: range.gte.toISOString().slice(0, 10), to: new Date(range.lt.getTime() - 1).toISOString().slice(0, 10) };
+  const kept = { type: filters.type, accountId: filters.accountId, q: filters.q };
+  const allQuery = new URLSearchParams(Object.entries({ ...kept, month: "all" }).filter(([, v]) => v));
+
   const prisma = getPrisma();
   await applyDueRecurring(user.id);
   const recurring = await prisma.recurringRule.findMany({
@@ -61,8 +77,8 @@ export default async function TransactionsPage({ searchParams }: { searchParams:
       type,
       accountId: filters.accountId || undefined,
       q: filters.q || undefined,
-      from: filters.from || undefined,
-      to: filters.to || undefined,
+      from: period.from || undefined,
+      to: period.to || undefined,
       page: Number.isFinite(pageNum) ? pageNum : 1,
       pageSize: 20,
     }),
@@ -87,7 +103,28 @@ export default async function TransactionsPage({ searchParams }: { searchParams:
   return (
     <>
       <TransactionsToolbar
+        month={allPeriods ? "all" : one(sp.month)}
         openNew={sp.new === "INCOME" || sp.new === "EXPENSE" ? sp.new : undefined} filters={filters} accounts={accounts} categories={categories} />
+
+      {!customRange && (
+        <div className="mb-4">
+          {allPeriods ? (
+            <p className="text-sm text-slate-400">
+              Mostrando todos os períodos.{" "}
+              <Link href="/transactions" className="text-indigo-400 hover:underline">
+                Voltar ao mês atual
+              </Link>
+            </p>
+          ) : (
+            <>
+              <MonthPicker basePath="/transactions" month={month} params={kept} />
+              <Link href={`/transactions?${allQuery}`} className="text-xs text-indigo-400 hover:underline">
+                Ver todos os períodos
+              </Link>
+            </>
+          )}
+        </div>
+      )}
 
       {recurring.length > 0 && (
         <details className="bg-slate-900/70 border border-slate-800 rounded-xl p-3 mb-4" open>

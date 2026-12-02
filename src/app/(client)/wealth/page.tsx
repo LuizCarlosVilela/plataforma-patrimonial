@@ -1,3 +1,4 @@
+import { MoneyInput } from "@/components/forms/money-input";
 import { ActionForm, DeleteButton } from "@/components/forms/action-form";
 import { fieldClass } from "@/lib/form";
 import { computeNetWorth } from "@/lib/net-worth";
@@ -38,7 +39,7 @@ export default async function WealthPage() {
             <option value="ASSET">Bem</option>
             <option value="DEBT">Dívida</option>
           </select>
-          <input name="value" aria-label="Valor" placeholder="Valor (R$)" type="number" step="0.01" min="0.01" required className={fieldClass} />
+          <MoneyInput name="value" aria-label="Valor" placeholder="Valor (R$)" required className={fieldClass} />
         </div>
       </ActionForm>
 
