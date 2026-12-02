@@ -23,7 +23,18 @@ function monthlyNeeded(goal: GoalDTO): { value: number; months: number } | null 
   return { value: (goal.targetAmount - goal.currentAmount) / months, months };
 }
 
-function GoalForm({ onDone, onCancel }: { onDone: (g: GoalDTO) => void; onCancel: () => void }) {
+type AccountOption = { id: string; name: string };
+
+function GoalForm({
+  accounts,
+  onDone,
+  onCancel,
+}: {
+  accounts: AccountOption[];
+  onDone: (g: GoalDTO) => void;
+  onCancel: () => void;
+}) {
+  const [accountId, setAccountId] = useState("");
   const [title, setTitle] = useState("");
   const [target, setTarget] = useState("");
   const [date, setDate] = useState("");
@@ -39,7 +50,7 @@ function GoalForm({ onDone, onCancel }: { onDone: (g: GoalDTO) => void; onCancel
       return;
     }
     startTransition(async () => {
-      const res = await createGoal({ title, targetAmount: value, targetDate: date });
+      const res = await createGoal({ title, targetAmount: value, targetDate: date, accountId: accountId || undefined });
       if (res.ok) onDone(res.goal);
       else setError(res.error);
     });
@@ -95,6 +106,25 @@ function GoalForm({ onDone, onCancel }: { onDone: (g: GoalDTO) => void; onCancel
             onChange={(e) => setDate(e.target.value)}
           />
         </div>
+      </div>
+      <div>
+        <label htmlFor="goal-account" className="block text-xs text-slate-400 mb-1">
+          Acompanhar o saldo de uma conta (opcional)
+        </label>
+        <select
+          id="goal-account"
+          data-testid="goal-account"
+          className={field}
+          value={accountId}
+          onChange={(e) => setAccountId(e.target.value)}
+        >
+          <option value="">Não, vou registrar aportes</option>
+          {accounts.map((a) => (
+            <option key={a.id} value={a.id}>
+              {a.name}
+            </option>
+          ))}
+        </select>
       </div>
       {error && (
         <p role="alert" data-testid="goal-error" className="text-sm text-rose-400">
@@ -246,6 +276,9 @@ function GoalItem({
         {completed && <p className="text-xs text-emerald-400 mt-1">Meta concluída</p>}
       </div>
 
+      {goal.accountName ? (
+        <p className="text-xs text-slate-400">Acompanha o saldo da conta {goal.accountName}</p>
+      ) : (
       <form onSubmit={contribute} className="flex gap-2">
         <input
           data-testid="goal-contribute-amount"
@@ -268,6 +301,7 @@ function GoalItem({
           {pending ? "..." : "Aportar"}
         </button>
       </form>
+      )}
       {error && (
         <p role="alert" className="text-sm text-rose-400">
           {error}
@@ -277,7 +311,7 @@ function GoalItem({
   );
 }
 
-export function GoalsManager({ initialGoals }: { initialGoals: GoalDTO[] }) {
+export function GoalsManager({ initialGoals, accounts }: { initialGoals: GoalDTO[]; accounts: AccountOption[] }) {
   const [goals, setGoals] = useState<GoalDTO[]>(initialGoals);
   const [creating, setCreating] = useState(false);
 
@@ -298,6 +332,7 @@ export function GoalsManager({ initialGoals }: { initialGoals: GoalDTO[] }) {
 
       {creating && (
         <GoalForm
+          accounts={accounts}
           onCancel={() => setCreating(false)}
           onDone={(g) => {
             setGoals((prev) => [g, ...prev]);

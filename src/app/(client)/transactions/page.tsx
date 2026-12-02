@@ -7,6 +7,8 @@ import { getTransactions, type TransactionTypeFilter, type TransactionItem } fro
 import { TransactionsToolbar } from "@/components/transactions/transactions-toolbar";
 import { TransactionsPagination } from "@/components/transactions/transactions-pagination";
 import { DeleteButton } from "@/components/forms/action-form";
+import { applyDueRecurring } from "@/server/recurring";
+import { deleteRecurring } from "@/server/actions/recurring";
 import { removeTransaction } from "@/server/actions/transaction-delete";
 
 type SearchParams = Record<string, string | string[] | undefined>;
@@ -38,6 +40,11 @@ export default async function TransactionsPage({ searchParams }: { searchParams:
   const pageNum = parseInt(one(sp.page), 10);
 
   const prisma = getPrisma();
+  await applyDueRecurring(user.id);
+  const recurring = await prisma.recurringRule.findMany({
+    where: { account: { userId: user.id } },
+    orderBy: { nextDate: "asc" },
+  });
   const [accounts, categories, result] = await Promise.all([
     prisma.account.findMany({
       where: { userId: user.id },
@@ -80,6 +87,21 @@ export default async function TransactionsPage({ searchParams }: { searchParams:
   return (
     <>
       <TransactionsToolbar filters={filters} accounts={accounts} categories={categories} />
+
+      {recurring.length > 0 && (
+        <details className="bg-slate-900/70 border border-slate-800 rounded-xl p-3 mb-4" open>
+          <summary className="text-sm text-slate-300 cursor-pointer">Recorrências mensais ({recurring.length})</summary>
+          {recurring.map((r) => (
+            <div key={r.id} data-testid="recurring-item" className="flex items-center justify-between gap-3 pt-2 text-sm">
+              <span className="text-slate-300 truncate">{r.description}</span>
+              <span className="ml-auto text-xs text-slate-400">
+                {formatBRL(Number(r.amount))} · próximo {r.nextDate.toLocaleDateString("pt-BR", { timeZone: "UTC" })}
+              </span>
+              <DeleteButton action={deleteRecurring} id={r.id} label={`recorrência ${r.description}`} />
+            </div>
+          ))}
+        </details>
+      )}
 
       {result.total === 0 ? (
         <div

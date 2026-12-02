@@ -87,3 +87,51 @@ test('o CSS é compilado e aplicado', async ({ page }) => {
   // Sem o Tailwind compilado, o botão fica com o fundo padrão do navegador.
   await expect(page.getByTestId('login-submit')).toHaveCSS('border-radius', /^(?!0px)\d+px$/);
 });
+
+test('apresentação e diagnóstico são públicos', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('link', { name: 'Fazer o diagnóstico' }).click();
+  for (const answer of ['Sim', 'Não', 'Parcialmente', 'Sim', 'Sim']) {
+    await page.getByRole('button', { name: answer, exact: true }).click();
+  }
+  await expect(page.getByTestId('diagnostic-summary')).toContainText('2');
+});
+
+test('meta acompanha o saldo da conta e recorrência vencida é lançada uma vez', async ({ page }) => {
+  await registerAndLogin(page);
+  await createAccount(page, { name: 'Reserva', balance: '3000' });
+
+  await page.goto('/goals');
+  await page.getByTestId('goal-new').click();
+  await page.getByTestId('goal-title').fill('Colchão');
+  await page.getByTestId('goal-target').fill('6000');
+  await page.getByTestId('goal-account').selectOption({ label: 'Reserva' });
+  await page.getByTestId('goal-save').click();
+  await expect(page.getByTestId('goal-progress')).toHaveText('50%');
+  await expect(page.getByTestId('goal-contribute')).toHaveCount(0);
+
+  const past = new Date();
+  past.setUTCDate(1);
+  past.setUTCMonth(past.getUTCMonth() - 1);
+  await page.goto('/transactions');
+  await page.getByTestId('tx-new').click();
+  await page.getByTestId('tx-description').fill('Aluguel');
+  await page.getByTestId('tx-account').selectOption({ index: 1 });
+  await page.getByTestId('tx-amount').fill('100');
+  await page.getByTestId('tx-date').fill(past.toISOString().slice(0, 10));
+  await page.getByTestId('tx-repeat').check();
+  await page.getByTestId('tx-save').click();
+  await expect(page.getByTestId('recurring-item')).toHaveCount(1);
+
+  // O lançamento original mais o do mês corrente; recarregar não duplica.
+  await page.reload();
+  await page.reload();
+  await expect(page.getByTestId('tx-row')).toHaveCount(2);
+  await page.goto('/goals');
+  await expect(page.getByTestId('goal-item')).toContainText(/2\.800,00/);
+
+  await page.goto('/transactions');
+  await page.getByRole('button', { name: 'Excluir recorrência Aluguel' }).click();
+  await page.getByRole('button', { name: 'Confirmar' }).click();
+  await expect(page.getByTestId('recurring-item')).toHaveCount(0);
+});

@@ -22,6 +22,8 @@ export function proxy(request: NextRequest): NextResponse {
   const session = verifyToken(request.cookies.get(SESSION_COOKIE)?.value);
 
   if (!session) {
+    // Visitante na raiz vê a página de apresentação.
+    if (pathname === "/") return NextResponse.rewrite(new URL("/welcome", request.url));
     if (matchesPrefix(pathname, "/api")) {
       return NextResponse.json({ error: "Não autenticado" }, { status: 401 });
     }

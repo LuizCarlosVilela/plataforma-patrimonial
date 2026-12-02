@@ -101,6 +101,8 @@ model Account {
   lastSyncedAt      DateTime?    @map("last_synced_at")
 
   transactions      Transaction[]
+  goals             Goal[]
+  recurringRules    RecurringRule[]
 
   createdAt         DateTime     @default(now()) @map("created_at")
   updatedAt         DateTime     @updatedAt @map("updated_at")
@@ -123,6 +125,7 @@ model Category {
   subCategories Category[]    @relation("SubCategories")
 
   transactions  Transaction[]
+  recurringRules RecurringRule[]
 
   createdAt     DateTime      @default(now()) @map("created_at")
   updatedAt     DateTime      @updatedAt @map("updated_at")
@@ -167,6 +170,8 @@ model Goal {
   targetDate    DateTime?   @map("target_date") @db.Date
   status        GoalStatus  @default(IN_PROGRESS)
   categoryTag   String?     @map("category_tag")
+  accountId     String?     @map("account_id")
+  account       Account?    @relation(fields: [accountId], references: [id], onDelete: SetNull)
 
   createdAt     DateTime    @default(now()) @map("created_at")
   updatedAt     DateTime    @updatedAt @map("updated_at")
@@ -241,4 +246,21 @@ model MonthlyPlan {
   investmentTarget Decimal @default(0) @db.Decimal(15, 2) @map("investment_target")
 
   @@map("monthly_plans")
+}
+
+/// Lançamento mensal; materializado quando vence (ver src/server/recurring.ts)
+model RecurringRule {
+  id          String          @id @default(cuid())
+  accountId   String          @map("account_id")
+  account     Account         @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  categoryId  String?         @map("category_id")
+  category    Category?       @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  type        TransactionType
+  amount      Decimal         @db.Decimal(15, 2)
+  description String
+  anchorDay   Int             @map("anchor_day")
+  nextDate    DateTime        @map("next_date") @db.Date
+
+  @@index([accountId, nextDate])
+  @@map("recurring_rules")
 }

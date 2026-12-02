@@ -1,4 +1,5 @@
 import { getPrisma } from "@/lib/prisma";
+import { goalProgress } from "@/lib/goal";
 import { computeNetWorth } from "@/lib/net-worth";
 
 export type DashboardGoalStatus = "IN_PROGRESS" | "COMPLETED" | "PAUSED";
@@ -33,7 +34,12 @@ export async function getDashboardData(userId: string): Promise<DashboardData> {
   const [accounts, items, goals, recent] = await Promise.all([
     prisma.account.findMany({ where: { userId }, select: { type: true, currentBalance: true } }),
     prisma.patrimonyItem.findMany({ where: { userId }, select: { kind: true, value: true } }),
-    prisma.goal.findMany({ where: { userId }, orderBy: { createdAt: "desc" }, take: 3 }),
+    prisma.goal.findMany({
+      where: { userId },
+      orderBy: { createdAt: "desc" },
+      take: 3,
+      include: { account: { select: { currentBalance: true } } },
+    }),
     prisma.transaction.findMany({
       where: { account: { userId } },
       include: { account: { select: { name: true } } },
@@ -52,10 +58,10 @@ export async function getDashboardData(userId: string): Promise<DashboardData> {
     goals: goals.map((g) => ({
       id: g.id,
       title: g.title,
-      currentAmount: Number(g.currentAmount),
+      currentAmount: goalProgress(g).currentAmount,
       targetAmount: Number(g.targetAmount),
       targetDate: g.targetDate ? g.targetDate.toISOString() : null,
-      status: g.status,
+      status: goalProgress(g).status,
       categoryTag: g.categoryTag,
     })),
     recentTransactions: recent.map((t) => ({

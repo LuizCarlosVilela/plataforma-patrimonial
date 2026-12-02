@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/prisma";
+import { goalProgress } from "@/lib/goal";
 import { computeNetWorth } from "@/lib/net-worth";
 
 /**
@@ -139,7 +140,12 @@ async function queryTransactions(userId: string, args: Record<string, unknown>) 
 }
 
 async function getGoals(userId: string) {
-  const goals = await prisma.goal.findMany({ where: { userId }, orderBy: { createdAt: "desc" } });
+  const rows = await prisma.goal.findMany({
+    where: { userId },
+    orderBy: { createdAt: "desc" },
+    include: { account: { select: { currentBalance: true } } },
+  });
+  const goals = rows.map((g) => ({ ...g, ...goalProgress(g) }));
   return goals.map((g) => {
     const target = num(g.targetAmount);
     const current = num(g.currentAmount);
