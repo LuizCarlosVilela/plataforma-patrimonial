@@ -28,6 +28,7 @@ const accountSchema = z
     closingDay: day.optional(),
     dueDay: day.optional(),
     brand: z.string().max(30).optional(),
+    bankName: z.string().trim().max(60, "Nome do banco muito longo").optional(),
     lastFourDigits: z
       .string()
       .regex(/^\d{4}$/, "Informe os 4 últimos dígitos do cartão")
@@ -107,6 +108,7 @@ export async function createAccount(input: AccountInput): Promise<AccountResult>
         type: parsed.data.type,
         initialBalance: parsed.data.balance,
         currentBalance: parsed.data.balance,
+        bankName: parsed.data.bankName || null,
         ...cardFields(parsed.data),
       },
     });
@@ -133,6 +135,7 @@ export async function updateAccount(id: string, input: AccountInput): Promise<Ac
         name: parsed.data.name,
         type: parsed.data.type,
         currentBalance: parsed.data.balance,
+        bankName: parsed.data.bankName || null,
         ...cardFields(parsed.data),
       },
     });

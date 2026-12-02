@@ -1,4 +1,5 @@
 import { getPrisma } from "@/lib/prisma";
+import { computeNetWorth } from "@/lib/net-worth";
 
 export type DashboardGoalStatus = "IN_PROGRESS" | "COMPLETED" | "PAUSED";
 
@@ -29,8 +30,9 @@ export interface DashboardData {
 export async function getDashboardData(userId: string): Promise<DashboardData> {
   const prisma = getPrisma();
 
-  const [accounts, goals, recent] = await Promise.all([
+  const [accounts, items, goals, recent] = await Promise.all([
     prisma.account.findMany({ where: { userId }, select: { type: true, currentBalance: true } }),
+    prisma.patrimonyItem.findMany({ where: { userId }, select: { kind: true, value: true } }),
     prisma.goal.findMany({ where: { userId }, orderBy: { createdAt: "desc" }, take: 3 }),
     prisma.transaction.findMany({
       where: { account: { userId } },
@@ -40,16 +42,10 @@ export async function getDashboardData(userId: string): Promise<DashboardData> {
     }),
   ]);
 
-  let assets = 0;
-  let liabilities = 0;
-  for (const acc of accounts) {
-    const balance = Number(acc.currentBalance);
-    if (acc.type === "CREDIT_CARD") liabilities += balance;
-    else assets += balance;
-  }
+  const { assets, liabilities, netWorth } = computeNetWorth(accounts, items);
 
   return {
-    netWorth: assets - liabilities,
+    netWorth,
     totalAssets: assets,
     totalLiabilities: liabilities,
     accountsCount: accounts.length,

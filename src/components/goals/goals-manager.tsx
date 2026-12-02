@@ -13,6 +13,16 @@ import { formatBRL } from "@/lib/utils";
 const field =
   "w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-indigo-500";
 
+/** Aporte mensal para atingir a meta até a data alvo (null se não se aplica). */
+function monthlyNeeded(goal: GoalDTO): { value: number; months: number } | null {
+  if (!goal.targetDate || goal.currentAmount >= goal.targetAmount) return null;
+  const [y, m] = goal.targetDate.split("-").map(Number);
+  const now = new Date();
+  const months = (y - now.getFullYear()) * 12 + (m - 1 - now.getMonth());
+  if (months < 1) return null;
+  return { value: (goal.targetAmount - goal.currentAmount) / months, months };
+}
+
 function GoalForm({ onDone, onCancel }: { onDone: (g: GoalDTO) => void; onCancel: () => void }) {
   const [title, setTitle] = useState("");
   const [target, setTarget] = useState("");
@@ -132,6 +142,7 @@ function GoalItem({
       ? Math.min(Math.round((goal.currentAmount / goal.targetAmount) * 100), 100)
       : 0;
   const completed = goal.status === "COMPLETED";
+  const needed = monthlyNeeded(goal);
 
   function contribute(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -227,6 +238,11 @@ function GoalItem({
             style={{ width: `${progress}%` }}
           />
         </div>
+        {needed && (
+          <p data-testid="goal-monthly" className="text-xs text-slate-400 mt-1">
+            Aporte {formatBRL(needed.value)} por mês durante {needed.months} {needed.months === 1 ? "mês" : "meses"}
+          </p>
+        )}
         {completed && <p className="text-xs text-emerald-400 mt-1">Meta concluída</p>}
       </div>
 

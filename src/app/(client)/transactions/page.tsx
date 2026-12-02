@@ -6,6 +6,8 @@ import { requireUser } from "@/server/auth/session";
 import { getTransactions, type TransactionTypeFilter, type TransactionItem } from "@/server/queries/transactions";
 import { TransactionsToolbar } from "@/components/transactions/transactions-toolbar";
 import { TransactionsPagination } from "@/components/transactions/transactions-pagination";
+import { DeleteButton } from "@/components/forms/action-form";
+import { removeTransaction } from "@/server/actions/transaction-delete";
 
 type SearchParams = Record<string, string | string[] | undefined>;
 
@@ -141,7 +143,7 @@ export default async function TransactionsPage({ searchParams }: { searchParams:
                         </div>
                       </div>
                       <span
-                        className={`text-sm font-semibold shrink-0 ${
+                        className={`ml-auto text-sm font-semibold shrink-0 ${
                           tx.type === "INCOME"
                             ? "text-emerald-400"
                             : tx.type === "EXPENSE"
@@ -152,6 +154,7 @@ export default async function TransactionsPage({ searchParams }: { searchParams:
                         {tx.type === "INCOME" ? "+" : tx.type === "EXPENSE" ? "-" : ""}
                         {formatBRL(tx.amount)}
                       </span>
+                      <DeleteButton action={removeTransaction} id={tx.id} label={tx.description} />
                     </div>
                   ))}
                 </div>

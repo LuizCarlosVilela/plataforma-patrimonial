@@ -1,0 +1,66 @@
+export const INVESTMENT_CATEGORY_IDS = ["cat-investimentos", "cat-aposentadoria"];
+
+export interface FlowTx {
+  type: "INCOME" | "EXPENSE" | "TRANSFER";
+  amount: number;
+  date: Date;
+  accountType: string;
+  categoryId: string | null;
+  /** Categoria raiz (a própria, quando não é subcategoria). */
+  rootCategoryId: string | null;
+  rootCategoryName: string | null;
+}
+
+export interface Totals {
+  income: number;
+  expense: number;
+  investment: number;
+  balance: number;
+}
+
+export type Flow = "income" | "expense" | "investment" | null;
+
+/** Transferências e pagamentos/estornos em cartão não contam como entrada nem gasto. */
+export function classify(tx: FlowTx): Flow {
+  if (tx.type === "TRANSFER") return null;
+  if (tx.type === "INCOME") return tx.accountType === "CREDIT_CARD" ? null : "income";
+  const root = tx.rootCategoryId;
+  return root && INVESTMENT_CATEGORY_IDS.includes(root) ? "investment" : "expense";
+}
+
+export function totals(txs: FlowTx[]): Totals {
+  const sum = { income: 0, expense: 0, investment: 0 };
+  for (const tx of txs) {
+    const flow = classify(tx);
+    if (flow) sum[flow] += Math.round(tx.amount * 100);
+  }
+  return {
+    income: sum.income / 100,
+    expense: sum.expense / 100,
+    investment: sum.investment / 100,
+    balance: (sum.income - sum.expense - sum.investment) / 100,
+  };
+}
+
+/** "YYYY-MM" válido ou o mês atual (horário de Brasília). */
+export function parseMonth(value: string | string[] | undefined): string {
+  if (typeof value === "string" && /^20\d{2}-(0[1-9]|1[0-2])$/.test(value)) return value;
+  return new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(new Date()).slice(0, 7);
+}
+
+export function shiftMonth(month: string, delta: number): string {
+  const [y, m] = month.split("-").map(Number);
+  return new Date(Date.UTC(y, m - 1 + delta, 1)).toISOString().slice(0, 7);
+}
+
+export function monthRange(month: string): { gte: Date; lt: Date } {
+  return { gte: new Date(`${month}-01T00:00:00Z`), lt: new Date(`${shiftMonth(month, 1)}-01T00:00:00Z`) };
+}
+
+export function monthLabel(month: string): string {
+  return new Date(`${month}-01T00:00:00Z`).toLocaleDateString("pt-BR", {
+    month: "long",
+    year: "numeric",
+    timeZone: "UTC",
+  });
+}

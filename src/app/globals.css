@@ -1,22 +1,28 @@
 @import "tailwindcss";
 
 @theme inline {
-  --color-background: #0f172a;
-  --color-foreground: #f1f5f9;
-  --font-sans: var(--font-geist-sans);
+  --color-background: #101115;
+  --color-foreground: #efeae0;
+  --font-sans: var(--font-poppins);
   --font-mono: var(--font-geist-mono);
 
-  /* Custom colors for the app */
-  --color-slate-950: #020617;
-  --color-slate-900: #0f172a;
-  --color-slate-800: #1e293b;
-  --color-slate-700: #334155;
-  --color-slate-600: #475569;
-  --color-slate-500: #64748b;
-  --color-slate-400: #94a3b8;
-  --color-slate-300: #cbd5e1;
-  --color-slate-200: #e2e8f0;
-  --color-slate-100: #f1f5f9;
+  /* Origin: neutros quentes (obsidiana → osso) no lugar da escala slate */
+  --color-slate-950: #101115;
+  --color-slate-900: #16171b;
+  --color-slate-800: #24252b;
+  --color-slate-700: #37383f;
+  --color-slate-600: #55555c;
+  --color-slate-500: #8f8b83;
+  --color-slate-400: #a9a396;
+  --color-slate-300: #cfc6b4;
+  --color-slate-200: #e6dfd2;
+  --color-slate-100: #efeae0;
+
+  /* Origin: ocre como cor de ação no lugar do índigo (600 escuro o bastante para texto branco) */
+  --color-indigo-300: #e0c68c;
+  --color-indigo-400: #cca85f;
+  --color-indigo-500: #9a7732;
+  --color-indigo-600: #856628;
 }
 
 body {
@@ -46,7 +52,7 @@ body {
 
 /* Focus visible para acessibilidade */
 *:focus-visible {
-  outline: 2px solid #6366f1;
+  outline: 2px solid #b08a3e;
   outline-offset: 2px;
 }
 

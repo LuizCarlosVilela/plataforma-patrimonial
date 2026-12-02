@@ -1,5 +1,7 @@
 import { getPrisma } from "@/lib/prisma";
-import { Users, TrendingUp, ShieldCheck, ArrowUpRight, Target, Activity } from "lucide-react";
+import { computeNetWorth } from "@/lib/net-worth";
+import { requireUser } from "@/server/auth/session";
+import { Users, TrendingUp, ShieldCheck, ArrowUpRight, Target } from "lucide-react";
 
 export const dynamic = "force-dynamic";
 
@@ -8,13 +10,15 @@ const formatBRL = (val: number) =>
 
 export default async function AdvisorDashboardPage() {
   const prisma = getPrisma();
+  const session = await requireUser();
   // Buscar clientes do advisor demo
   const advisor = await prisma.user.findUnique({
-    where: { email: "consultor@w1.com.br" },
+    where: { id: session.id },
     include: {
       clients: {
         include: {
           accounts: true,
+          patrimonyItems: true,
           goals: true,
         },
       },
@@ -35,16 +39,8 @@ export default async function AdvisorDashboardPage() {
   // Calcular totais
   const totalClients = clients.length;
   const totalNetWorth = clients.reduce(
-    (sum: number, client: { accounts: Array<{ type: string; currentBalance: string | { toString(): string } }> }) => {
-      const assets = client.accounts
-        .filter((a): a is { type: string; currentBalance: string | { toString(): string } } => a.type !== "CREDIT_CARD")
-        .reduce((s: number, a: { type: string; currentBalance: string | { toString(): string } }): number => s + Number(a.currentBalance), 0 as number);
-      const liabilities = client.accounts
-        .filter((a): a is { type: string; currentBalance: string | { toString(): string } } => a.type === "CREDIT_CARD")
-        .reduce((s: number, a: { type: string; currentBalance: string | { toString(): string } }): number => s + Number(a.currentBalance), 0 as number);
-      return sum + (assets - liabilities);
-    },
-    0 as number
+    (sum, client) => sum + computeNetWorth(client.accounts, client.patrimonyItems).netWorth,
+    0
   );
   const totalGoals = clients.reduce(
     (sum: number, client: { goals: Array<{ status: string }> }) => sum + client.goals.length,
@@ -65,12 +61,12 @@ export default async function AdvisorDashboardPage() {
         </div>
         <div className="flex items-center gap-1.5 bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 px-3 py-1.5 rounded-full text-xs font-semibold">
           <ShieldCheck className="w-4 h-4" />
-          <span>W1 Consultoria</span>
+          <span>Origin</span>
         </div>
       </div>
 
       {/* KPIs */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+      <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
         <div className="bg-slate-900/70 border border-slate-800 rounded-xl p-5">
           <div className="flex items-center gap-2 mb-2">
             <Users className="w-5 h-5 text-indigo-400" />
@@ -95,13 +91,6 @@ export default async function AdvisorDashboardPage() {
           <p className="text-2xl font-bold text-amber-400">{activeGoals}/{totalGoals}</p>
         </div>
 
-        <div className="bg-slate-900/70 border border-slate-800 rounded-xl p-5">
-          <div className="flex items-center gap-2 mb-2">
-            <Activity className="w-5 h-5 text-rose-400" />
-            <span className="text-xs font-medium text-slate-400">Alertas</span>
-          </div>
-          <p className="text-2xl font-bold text-rose-400">3</p>
-        </div>
       </div>
 
       {/* Lista de Clientes */}
@@ -119,17 +108,10 @@ export default async function AdvisorDashboardPage() {
               <p className="text-slate-400 text-sm">Convide seus clientes para começar a assessoria</p>
             </div>
           ) : (
-            clients.map((client: { id: string; name: string; email: string; planTier: string; accounts: Array<{ type: string; currentBalance: string | { toString(): string } }>; goals: Array<{ status: string }>; _count?: { transactions: number } }) => {
-              const assets = client.accounts
-                .filter((a): a is { type: string; currentBalance: string | { toString(): string } } => a.type !== "CREDIT_CARD")
-                .reduce((s: number, a: { type: string; currentBalance: string | { toString(): string } }): number => s + Number(a.currentBalance), 0 as number);
-              const liabilities = client.accounts
-                .filter((a): a is { type: string; currentBalance: string | { toString(): string } } => a.type === "CREDIT_CARD")
-                .reduce((s: number, a: { type: string; currentBalance: string | { toString(): string } }): number => s + Number(a.currentBalance), 0 as number);
-              const netWorth = assets - liabilities;
+            clients.map((client) => {
+              const { netWorth } = computeNetWorth(client.accounts, client.patrimonyItems);
               const activeGoalsCount = client.goals.filter((g: { status: string }) => g.status === "IN_PROGRESS").length;
-              const transactionCount = client._count?.transactions || 0;
-
+              
               return (
                 <div
                   key={client.id}
@@ -152,10 +134,6 @@ export default async function AdvisorDashboardPage() {
                   </div>
 
                   <div className="mt-4 pt-4 border-t border-slate-800 flex items-center justify-between text-sm text-slate-400">
-                    <span className="flex items-center gap-1">
-                      <Activity className="w-3.5 h-3.5" />
-                      {transactionCount} transações
-                    </span>
                     <span className="flex items-center gap-1">
                       <Target className="w-3.5 h-3.5" />
                       {activeGoalsCount} metas ativas

@@ -12,6 +12,7 @@ export interface AccountDTO {
   closingDay: number | null;
   dueDay: number | null;
   brand: string | null;
+  bankName: string | null;
   lastFourDigits: string | null;
   paymentAccountId: string | null;
 }
@@ -27,6 +28,7 @@ export function toAccountDTO(a: Account): AccountDTO {
     closingDay: a.closingDay,
     dueDay: a.dueDay,
     brand: a.brand,
+    bankName: a.bankName,
     lastFourDigits: a.lastFourDigits,
     paymentAccountId: a.paymentAccountId,
   };

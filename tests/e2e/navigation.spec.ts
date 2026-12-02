@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test';
 import { collectConsoleErrors, expectNoConsoleErrors, registerAndLogin } from './helpers';
 
-const ROUTES = ['/dashboard', '/accounts', '/transactions', '/goals', '/concierge'];
+const ROUTES = ['/dashboard', '/accounts', '/transactions', '/goals', '/concierge', '/wealth', '/planning', '/reports', '/categories', '/profile', '/more'];
 
 test.describe('Navegação', () => {
   test('nenhum link interno do cliente leva a 404 (375px)', async ({ page }) => {
@@ -39,7 +39,7 @@ test.describe('Navegação', () => {
       await page.goto('/dashboard');
       await page.locator(`nav a[href="${href}"]:visible, aside a[href="${href}"]:visible`).first().click();
       await page.waitForLoadState('domcontentloaded');
-      await expect(page.getByText(/404|not found|não encontrad/i)).toHaveCount(0);
+      await expect(page.getByText(/\b404\b|not found|não encontrad/i)).toHaveCount(0);
       expect(page.url(), `após clicar ${href}`).not.toMatch(/\/client\//);
     }
   });

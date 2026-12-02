@@ -15,6 +15,11 @@ export const ACCOUNT_TYPE_LABELS: Record<AccountTypeValue, string> = {
 
 const CARD_BRANDS = ["Visa", "Mastercard", "Elo", "American Express", "Hipercard", "Outra"];
 
+const BANKS = [
+  "Banco do Brasil", "Bradesco", "BTG Pactual", "C6 Bank", "Caixa", "Inter", "Itaú", "Mercado Pago",
+  "Neon", "Nubank", "PagBank", "PicPay", "Safra", "Santander", "Sicoob", "Sicredi", "XP",
+];
+
 interface AccountFormProps {
   account?: AccountDTO;
   accounts: AccountDTO[];
@@ -29,6 +34,7 @@ export function AccountForm({ account, accounts, onDone, onCancel }: AccountForm
   const [creditLimit, setCreditLimit] = useState(account?.creditLimit?.toString() ?? "");
   const [closingDay, setClosingDay] = useState(account?.closingDay?.toString() ?? "");
   const [dueDay, setDueDay] = useState(account?.dueDay?.toString() ?? "");
+  const [bankName, setBankName] = useState(account?.bankName ?? "");
   const [brand, setBrand] = useState(account?.brand ?? "");
   const [lastFour, setLastFour] = useState(account?.lastFourDigits ?? "");
   const [paymentAccountId, setPaymentAccountId] = useState(account?.paymentAccountId ?? "");
@@ -51,6 +57,7 @@ export function AccountForm({ account, accounts, onDone, onCancel }: AccountForm
         name,
         type,
         balance: value,
+        bankName: bankName || undefined,
         ...(isCard && {
           creditLimit: optionalNumber(creditLimit),
           closingDay: optionalNumber(closingDay),
@@ -123,6 +130,25 @@ export function AccountForm({ account, accounts, onDone, onCancel }: AccountForm
             required
           />
         </div>
+      </div>
+      <div>
+        <label htmlFor="account-bank" className="block text-xs text-slate-400 mb-1">
+          Banco ou instituição (opcional)
+        </label>
+        <input
+          id="account-bank"
+          data-testid="account-bank"
+          className={field}
+          list="bank-list"
+          maxLength={60}
+          value={bankName}
+          onChange={(e) => setBankName(e.target.value)}
+        />
+        <datalist id="bank-list">
+          {BANKS.map((b) => (
+            <option key={b} value={b} />
+          ))}
+        </datalist>
       </div>
       {isCard && (
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
