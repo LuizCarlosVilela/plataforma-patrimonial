@@ -65,11 +65,18 @@ escolha das seções do início.
 | 15 | Anexos e comprovantes (exige armazenamento de arquivos) | infra | decidir |
 | 16 | Várias moedas, alertas e notificações | infra | decidir |
 
-## 4. Ainda não mapeado
+## 4. Mapeado depois da primeira rodada
 
-A extensão do navegador desconectou antes destes itens: formulário de conta depois de escolher a
-instituição, formulário de orçamento e de meta personalizada, as outras visões de orçamento e de
-relatório, e as abas Alertas, Dashboard e Segurança das configurações.
+- **Nova conta:** após escolher a instituição, há dois modos: automática (sincroniza com o banco, fora do
+  nosso escopo sem Open Finance) e manual.
+- **Configurações → Alertas:** e-mail de novidades, assinatura, alertas financeiros (vencimentos,
+  lembretes, planejamento e metas) e parceiros.
+- **Configurações → Dashboard:** o usuário liga e desliga, em duas colunas: despesas por categoria,
+  frequência de gastos, balanço mensal, lançamentos pendentes, resumo do orçamento, favoritos,
+  calendário de eventos, minhas contas, receitas por categoria, balanço semestral e trimestral, cartões,
+  metas, percepções sobre a economia do mês e perfil.
+- **Ainda não visto:** formulários de orçamento e de meta personalizada, outras visões de orçamento e de
+  relatório, e a aba Segurança.
 
 ## 5. Critérios de aceite (usados pelo validador)
 
