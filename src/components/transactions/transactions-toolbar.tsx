@@ -41,6 +41,9 @@ export function TransactionsToolbar({ filters, openNew, month }: Props) {
     router.replace(pathname);
   }, [openNew, open, pathname, router]);
   const [q, setQ] = useState(filters.q);
+  // No celular os filtros extras ficam recolhidos, para o extrato aparecer primeiro.
+  const [more, setMore] = useState(Boolean(filters.accountId || filters.categoryId || filters.tagId || filters.paid || filters.from || filters.to));
+  const extra = more ? fieldClass : `${fieldClass} max-md:hidden`;
 
   function apply(next: Partial<TransactionFilters>) {
     const merged = { ...filters, q, ...next };
@@ -109,12 +112,15 @@ export function TransactionsToolbar({ filters, openNew, month }: Props) {
           <option value="EXPENSE">Despesas</option>
           <option value="TRANSFER">Transferências</option>
         </select>
+        <button type="button" data-testid="tx-filter-more" aria-expanded={more} onClick={() => setMore(!more)} className={`${fieldClass} md:hidden`}>
+          {more ? "Menos filtros" : "Mais filtros"}
+        </button>
         <select
           data-testid="tx-filter-account"
           aria-label="Conta"
           value={filters.accountId}
           onChange={(e) => apply({ accountId: e.target.value })}
-          className={fieldClass}
+          className={extra}
         >
           <option value="">Todas as contas</option>
           {data.accounts.map((a) => (
@@ -123,18 +129,18 @@ export function TransactionsToolbar({ filters, openNew, month }: Props) {
             </option>
           ))}
         </select>
-        <select data-testid="tx-filter-status" aria-label="Situação" value={filters.paid} onChange={(e) => apply({ paid: e.target.value })} className={fieldClass}>
+        <select data-testid="tx-filter-status" aria-label="Situação" value={filters.paid} onChange={(e) => apply({ paid: e.target.value })} className={extra}>
           <option value="">Pagas e pendentes</option>
           <option value="1">Pagas</option>
           <option value="0">Pendentes</option>
         </select>
-        <select data-testid="tx-filter-category" aria-label="Categoria" value={filters.categoryId} onChange={(e) => apply({ categoryId: e.target.value })} className={fieldClass}>
+        <select data-testid="tx-filter-category" aria-label="Categoria" value={filters.categoryId} onChange={(e) => apply({ categoryId: e.target.value })} className={extra}>
           <option value="">Todas as categorias</option>
           {data.categories.map((c) => (
             <option key={c.id} value={c.id}>{c.name}</option>
           ))}
         </select>
-        <select data-testid="tx-filter-tag" aria-label="Tag" value={filters.tagId} onChange={(e) => apply({ tagId: e.target.value })} className={fieldClass}>
+        <select data-testid="tx-filter-tag" aria-label="Tag" value={filters.tagId} onChange={(e) => apply({ tagId: e.target.value })} className={extra}>
           <option value="">Todas as tags</option>
           {data.tags.map((t) => (
             <option key={t.id} value={t.id}>{t.name}</option>
@@ -146,7 +152,7 @@ export function TransactionsToolbar({ filters, openNew, month }: Props) {
           aria-label="De"
           value={filters.from}
           onChange={(e) => apply({ from: e.target.value })}
-          className={fieldClass}
+          className={extra}
         />
         <input
           type="date"
@@ -154,7 +160,7 @@ export function TransactionsToolbar({ filters, openNew, month }: Props) {
           aria-label="Até"
           value={filters.to}
           onChange={(e) => apply({ to: e.target.value })}
-          className={fieldClass}
+          className={extra}
         />
         {hasFilters && (
           <button

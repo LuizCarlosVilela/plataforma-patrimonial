@@ -67,6 +67,13 @@ test('botão + lança pendente, transferência e parcelas; paga, edita e exclui 
 
   // Filtro de situação e seleção múltipla
   await page.goto('/transactions?month=all');
+  const more = page.getByTestId('tx-filter-more');
+  const status = page.getByTestId('tx-filter-status');
+  // Repete o toque até a tela estar interativa.
+  await expect(async () => {
+    if (!(await status.isVisible())) await more.click();
+    await expect(status).toBeVisible({ timeout: 1000 });
+  }).toPass();
   await page.getByTestId('tx-filter-status').selectOption('0');
   await expect(page.getByTestId('tx-row')).toHaveCount(2);
   await page.getByTestId('tx-select-all').check();
