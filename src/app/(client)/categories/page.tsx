@@ -51,7 +51,7 @@ export default async function CategoriesPage({ searchParams }: { searchParams: P
       </nav>
 
       {tab !== "archived" && (
-        <ActionForm key={tab} action={createCategory} submitLabel="Criar categoria" testId="category-form">
+        <ActionForm key={tab} action={createCategory} resetOnSuccess submitLabel="Criar categoria" testId="category-form">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
             <input name="name" aria-label="Nome da categoria" placeholder="Nome" required maxLength={50} className={fieldClass} />
             <select name="parentId" aria-label="Categoria principal" className={fieldClass}>

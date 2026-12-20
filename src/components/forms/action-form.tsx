@@ -1,8 +1,7 @@
 "use client";
 
-import { useActionState } from "react";
+import { startTransition, useActionState, useEffect, useRef, useState } from "react";
 import { Loader2, Trash2 } from "lucide-react";
-import { useState } from "react";
 import type { FormState } from "@/lib/form";
 import { cn } from "@/lib/utils";
 
@@ -13,18 +12,33 @@ export function ActionForm({
   submitLabel,
   testId,
   className,
+  resetOnSuccess,
   children,
 }: {
   action: Action;
   submitLabel: string;
   testId?: string;
   className?: string;
+  /** Formulários de criação: limpa os campos quando a action responde com sucesso. */
+  resetOnSuccess?: boolean;
   children: React.ReactNode;
 }) {
   const [state, formAction, pending] = useActionState(action, {});
+  const formRef = useRef<HTMLFormElement>(null);
+  useEffect(() => {
+    if (resetOnSuccess && state.message) formRef.current?.reset();
+  }, [state, resetOnSuccess]);
   return (
     <form
+      ref={formRef}
       action={formAction}
+      // O React 19 limpa o formulário depois de uma `action`, mesmo com erro: selects voltavam ao
+      // valor antigo e o texto digitado sumia. Enviando pelo onSubmit, os campos ficam como estão.
+      onSubmit={(e) => {
+        e.preventDefault();
+        const data = new FormData(e.currentTarget);
+        startTransition(() => formAction(data));
+      }}
       data-testid={testId}
       className={cn("bg-slate-900/70 border border-slate-800 rounded-xl p-4 space-y-3", className)}
     >

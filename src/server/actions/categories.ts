@@ -1,12 +1,25 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { findDuplicateCategory, type CategoryKindValue } from "@/lib/category";
 import { getPrisma } from "@/lib/prisma";
 import { text, type FormState } from "@/lib/form";
 import { requireUser } from "@/server/auth/session";
 
 function refresh() {
   revalidatePath("/", "layout");
+}
+
+/** Categorias padrão e do usuário, inclusive arquivadas. */
+function visibleCategories(userId: string) {
+  return getPrisma().category.findMany({
+    where: { OR: [{ userId: null }, { userId }] },
+    select: { id: true, userId: true, name: true, kind: true, archivedAt: true },
+  });
+}
+
+function duplicateError(found: { archivedAt: Date | null }): FormState {
+  return { error: found.archivedAt ? "Já existe uma categoria arquivada com esse nome. Reative-a." : "Já existe uma categoria com esse nome" };
 }
 
 /** kind/color/icon opcionais: campo ausente no formulário não é alterado. */
@@ -48,6 +61,8 @@ export async function createCategory(_prev: FormState, formData: FormData): Prom
     // A subcategoria segue o tipo da principal.
     if (parent.kind) data.kind = parent.kind;
   }
+  const duplicate = findDuplicateCategory(await visibleCategories(user.id), { name, kind: (data.kind ?? null) as CategoryKindValue });
+  if (duplicate) return duplicateError(duplicate);
   await prisma.category.create({ data: { userId: user.id, name, parentId, ...data } });
   refresh();
   return { message: "Categoria criada" };
@@ -61,6 +76,15 @@ export async function updateCategory(_prev: FormState, formData: FormData): Prom
   const data = extras(formData);
   if ("error" in data) return data;
   const id = text(formData, "id");
+  const categories = await visibleCategories(user.id);
+  const current = categories.find((c) => c.id === id && c.userId === user.id);
+  if (!current) return { error: "Categoria não encontrada" };
+  const kind = data.kind === undefined ? current.kind : data.kind;
+  // Repetidas já existentes continuam editáveis (cor, ícone) enquanto nome e tipo não mudam.
+  if (name !== current.name || kind !== current.kind) {
+    const duplicate = findDuplicateCategory(categories, { id, name, kind });
+    if (duplicate) return duplicateError(duplicate);
+  }
   const { count } = await getPrisma().category.updateMany({ where: { id, userId: user.id }, data: { name, ...data } });
   if (!count) return { error: "Categoria não encontrada" };
   if (data.kind !== undefined) {

@@ -28,7 +28,7 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
   const sum = totals(txs);
 
   const rows = [
-    ["Data", "Descrição", "Tipo", "Categoria", "Conta", "Valor"],
+    ["Data", "Descrição", "Tipo", "Categoria", "Conta", "Valor", "Situação"],
     ...txs.map((t) => [
       t.date.toLocaleDateString("pt-BR", { timeZone: "UTC" }),
       t.description,
@@ -36,6 +36,7 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
       t.categoryName ?? "",
       t.accountName,
       t.amount.toFixed(2).replace(".", ","),
+      t.isPaid ? (t.type === "INCOME" ? "Recebida" : "Paga") : "Pendente",
     ]),
   ];
 
@@ -60,9 +61,9 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
         {(
           [
-            ["Entradas", sum.income],
-            ["Gastos", sum.expense],
-            ["Investimentos", sum.investment],
+            ["Receitas", sum.income],
+            ["Despesas", (Math.round(sum.expense * 100) + Math.round(sum.investment * 100)) / 100],
+            ["Investimentos (incluídos nas despesas)", sum.investment],
             ["Saldo", sum.balance],
           ] as const
         ).map(([label, value]) => (
@@ -78,7 +79,7 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
             <Link href={href({ report: "expense" })} className={pill(report === "expense")}>Despesas por categoria</Link>
             <Link href={href({ report: "income" })} className={pill(report === "income")}>Receitas por categoria</Link>
           </nav>
-          <Donut title={report === "expense" ? "Gastos por categoria" : "Entradas por categoria"} slices={byCategory} testId="report-donut" />
+          <Donut title={report === "expense" ? "Despesas por categoria" : "Receitas por categoria"} slices={byCategory} testId="report-donut" />
           {byCategory.length > 0 && (
             <section className="bg-slate-900/70 border border-slate-800 rounded-xl p-4 space-y-2">
               {byCategory.map((c) => (

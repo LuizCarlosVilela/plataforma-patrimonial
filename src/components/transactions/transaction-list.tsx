@@ -139,7 +139,9 @@ export function TransactionList({ items }: { items: TransactionItem[] }) {
 
   const groups = new Map<string, TransactionItem[]>();
   for (const tx of items) {
-    const key = new Date(tx.date).toLocaleDateString("pt-BR", { weekday: "long", day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
+    const day = new Date(tx.date).toLocaleDateString("pt-BR", { weekday: "long", day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
+    // Só a primeira letra maiúscula ("Sexta-feira, 25 de dezembro de 2026").
+    const key = day.charAt(0).toUpperCase() + day.slice(1);
     const list = groups.get(key);
     if (list) list.push(tx);
     else groups.set(key, [tx]);
@@ -189,8 +191,8 @@ export function TransactionList({ items }: { items: TransactionItem[] }) {
         return (
           <div key={date} className="space-y-2">
             <div className="flex items-center justify-between gap-2">
-              <span className="text-sm font-medium text-slate-300 capitalize">{date}</span>
-              <span className={cn("text-sm font-semibold", dayTotal >= 0 ? "text-emerald-400" : "text-rose-400")}>
+              <span className="min-w-0 text-xs sm:text-sm font-medium text-slate-300 text-balance">{date}</span>
+              <span className={cn("shrink-0 whitespace-nowrap text-sm font-semibold", dayTotal >= 0 ? "text-emerald-400" : "text-rose-400")}>
                 {dayTotal > 0 ? "+" : ""}
                 {formatBRL(dayTotal)}
               </span>

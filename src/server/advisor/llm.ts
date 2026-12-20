@@ -86,12 +86,12 @@ async function fallbackReply(history: ChatTurn[], userId: string): Promise<Advis
   if (/gast|despesa|receita|transa|extrato|mês|mes/.test(q)) {
     toolsUsed.push("query_transactions");
     const r = (await executeTool("query_transactions", {}, userId)) as {
-      totals: { income: number; expense: number; balance: number };
+      totals: { income: number; expense: number; investment: number; balance: number };
       expensesByCategory: { category: string; total: number }[];
     };
     const top = r.expensesByCategory.slice(0, 3).map((c) => `${c.category} (${brl(c.total)})`).join(", ");
     return {
-      content: `Neste mês: receitas ${brl(r.totals.income)}, despesas ${brl(r.totals.expense)}, saldo ${brl(r.totals.balance)}.${top ? ` Maiores gastos: ${top}.` : ""}`,
+      content: `Neste mês: receitas ${brl(r.totals.income)}, despesas ${brl(r.totals.expense)}${r.totals.investment ? ` (incluindo ${brl(r.totals.investment)} em investimentos)` : ""}, saldo ${brl(r.totals.balance)}.${top ? ` Maiores gastos: ${top}.` : ""}`,
       toolsUsed,
       mode: "fallback",
     };

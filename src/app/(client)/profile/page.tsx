@@ -70,9 +70,7 @@ export default async function ProfilePage() {
       <ActionForm action={saveHomeSections} submitLabel="Salvar tela inicial" testId="home-form">
         {HOME_SECTIONS.map((s) => (
           <label key={s.id} className="flex items-center gap-3 text-sm text-slate-100">
-            {/* a key recria a caixa com o valor salvo depois que a action limpa o formulário */}
             <input
-              key={String(visible.has(s.id))}
               type="checkbox"
               name={s.id}
               defaultChecked={visible.has(s.id)}

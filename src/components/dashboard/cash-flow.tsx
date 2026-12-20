@@ -22,7 +22,8 @@ function series(txs: FlowTx[], month: string, view: "month" | "year") {
       key,
       label: view === "year" ? key : MONTH_NAMES[Number(key.slice(5)) - 1],
       income: t.income,
-      expense: t.expense,
+      // Despesas incluem investimentos, como nos cards e nos relatórios.
+      expense: (Math.round(t.expense * 100) + Math.round(t.investment * 100)) / 100,
     };
   });
 }
@@ -73,7 +74,7 @@ export async function CashFlow({
 
       <div className="bg-slate-900/70 border border-slate-800 rounded-xl p-4">
         <div className="flex items-center justify-between gap-2 mb-4">
-          <h3 className="font-semibold text-sm text-slate-200">Evolução Entradas x Saídas</h3>
+          <h3 className="font-semibold text-sm text-slate-200">Evolução Receitas x Despesas</h3>
           <div className="flex gap-1">
             <Link href={`/dashboard?month=${month}`} className={tab(view === "month")}>
               Mensal
@@ -95,13 +96,13 @@ export async function CashFlow({
           ))}
         </div>
         <table className="sr-only">
-          <caption>Entradas e saídas por período</caption>
+          <caption>Receitas e despesas por período</caption>
           <tbody>
             {data.map((d) => (
               <tr key={d.key}>
                 <th scope="row">{d.key}</th>
-                <td>Entradas {formatBRL(d.income)}</td>
-                <td>Saídas {formatBRL(d.expense)}</td>
+                <td>Receitas {formatBRL(d.income)}</td>
+                <td>Despesas {formatBRL(d.expense)}</td>
               </tr>
             ))}
           </tbody>
@@ -120,6 +121,9 @@ export async function CashFlow({
         </div>
         <p className="flex justify-between"><span className="text-slate-400">Receitas</span><span className="text-emerald-400">{formatBRL(summary.income)}</span></p>
         <p className="flex justify-between"><span className="text-slate-400">Despesas</span><span className="text-rose-400">{formatBRL(summary.spent)}</span></p>
+        {summary.investment > 0 && (
+          <p className="text-xs text-slate-400 text-right">inclui {formatBRL(summary.investment)} em investimentos</p>
+        )}
         <p className="flex justify-between font-semibold"><span className="text-slate-200">Saldo do mês</span><span data-testid="kpi-balance" className="text-white">{formatBRL(summary.balance)}</span></p>
       </div>
     </section>

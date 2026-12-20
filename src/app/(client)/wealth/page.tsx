@@ -32,7 +32,7 @@ export default async function WealthPage() {
         </p>
       </div>
 
-      <ActionForm action={createPatrimonyItem} submitLabel="Adicionar" testId="wealth-form">
+      <ActionForm action={createPatrimonyItem} resetOnSuccess submitLabel="Adicionar" testId="wealth-form">
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
           <input name="name" aria-label="Nome" placeholder="Ex: Apartamento, Financiamento" required maxLength={100} className={fieldClass} />
           <select name="kind" aria-label="Tipo" className={fieldClass}>

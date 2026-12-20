@@ -1,8 +1,8 @@
 "use client";
 
 import { useActionState, useState } from "react";
-import { Pencil } from "lucide-react";
-import { ActionForm, DeleteButton } from "@/components/forms/action-form";
+import { Pencil, Trash2 } from "lucide-react";
+import { ActionForm } from "@/components/forms/action-form";
 import { fieldClass, type FormState } from "@/lib/form";
 import { archiveCategory, deleteCategory, updateCategory } from "@/server/actions/categories";
 import { CATEGORY_ICONS, CategoryIcon } from "./icons";
@@ -39,6 +39,29 @@ export function CategoryFields({ category, kind }: { category?: CategoryItem; ki
   );
 }
 
+function ConfirmDelete({ category, onCancel }: { category: CategoryItem; onCancel: () => void }) {
+  const [state, action, pending] = useActionState(deleteCategory, {} as FormState);
+  return (
+    <div data-testid="category-delete" className="my-2 p-3 rounded-lg border border-rose-500/40 space-y-2 font-normal text-sm">
+      <p className="text-slate-300">
+        Excluir “{category.name}” apaga também os orçamentos dela{category.parentId ? "" : " e as subcategorias"}, e os lançamentos ficam sem
+        categoria.{category.archived ? "" : " Para manter tudo, arquive."}
+      </p>
+      {state.error && <p role="alert" className="text-rose-400">{state.error}</p>}
+      <div className="flex flex-wrap items-center gap-2">
+        <form action={action}>
+          <input type="hidden" name="id" value={category.id} />
+          <button type="submit" disabled={pending} className="px-2 py-1 rounded-lg bg-rose-600 text-white disabled:opacity-60">
+            {pending ? "Excluindo..." : "Confirmar"}
+          </button>
+        </form>
+        {!category.archived && <Archive category={category} />}
+        <button type="button" onClick={onCancel} className="px-2 py-1 text-slate-300">Cancelar</button>
+      </div>
+    </div>
+  );
+}
+
 function Archive({ category }: { category: CategoryItem }) {
   const [state, action, pending] = useActionState(archiveCategory, {} as FormState);
   return (
@@ -55,6 +78,7 @@ function Archive({ category }: { category: CategoryItem }) {
 
 export function CategoryRow({ category }: { category: CategoryItem }) {
   const [editing, setEditing] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   return (
     <div data-testid="category-item" className={category.parentId ? "pl-6 text-slate-400 text-sm" : "text-white font-medium text-sm"}>
       <div className="flex items-center justify-between gap-2 min-h-10">
@@ -62,16 +86,19 @@ export function CategoryRow({ category }: { category: CategoryItem }) {
           <CategoryIcon name={category.icon} color={category.color} />
           <span className="truncate">{category.name}</span>
         </span>
-        {category.own && (
+        {category.own && !deleting && (
           <span className="flex items-center gap-1 font-normal">
             <button type="button" aria-label={`Editar ${category.name}`} onClick={() => setEditing(!editing)} className="p-2 text-slate-400 hover:text-white">
               <Pencil className="w-4 h-4" />
             </button>
             <Archive category={category} />
-            <DeleteButton action={deleteCategory} id={category.id} label={category.name} />
+            <button type="button" aria-label={`Excluir ${category.name}`} onClick={() => setDeleting(true)} className="p-2 text-slate-400 hover:text-rose-400">
+              <Trash2 className="w-4 h-4" />
+            </button>
           </span>
         )}
       </div>
+      {deleting && <ConfirmDelete category={category} onCancel={() => setDeleting(false)} />}
       {editing && (
         <ActionForm action={updateCategory} submitLabel="Salvar alterações" testId="category-edit" className="my-2 font-normal">
           <input type="hidden" name="id" value={category.id} />

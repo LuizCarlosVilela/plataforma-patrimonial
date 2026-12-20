@@ -64,6 +64,18 @@ export function monthRange(month: string): { gte: Date; lt: Date } {
   return { gte: new Date(`${month}-01T00:00:00Z`), lt: new Date(`${shiftMonth(month, 1)}-01T00:00:00Z`) };
 }
 
+/**
+ * Período de uma consulta. Sem data final, vai até o fim do mês atual (ou do mês de `from`, se for
+ * posterior), para o total do mês incluir os lançamentos que ainda vão vencer.
+ */
+export function queryPeriod(from?: string, to?: string, now: Date = today()): { from: Date; to: Date } {
+  const current = now.toISOString().slice(0, 7);
+  const start = from ? new Date(from) : monthRange(current).gte;
+  const fromMonth = start.toISOString().slice(0, 7);
+  const end = to ? new Date(to) : new Date(monthRange(fromMonth > current ? fromMonth : current).lt.getTime() - 86_400_000);
+  return { from: start, to: end };
+}
+
 export function monthLabel(month: string): string {
   return new Date(`${month}-01T00:00:00Z`).toLocaleDateString("pt-BR", {
     month: "long",

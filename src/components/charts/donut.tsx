@@ -8,7 +8,8 @@ export interface Slice {
   percent: number;
 }
 
-const FALLBACK = ["#b08a3e", "#7d9f80", "#c4675a", "#8a7fb0", "#5f8f9e", "#cfc6b4"];
+// Sem o dourado #b08a3e, cor padrão das categorias criadas pelo usuário.
+const FALLBACK = ["#5b7fbd", "#7d9f80", "#c4675a", "#8a7fb0", "#5f8f9e", "#cfc6b4"];
 const R = 40;
 const C = 2 * Math.PI * R;
 

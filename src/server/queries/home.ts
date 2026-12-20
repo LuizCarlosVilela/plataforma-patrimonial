@@ -116,7 +116,7 @@ export async function getMonthlySeries(userId: string, month: string, count = 6)
 export async function getPerformance(userId: string, month: string) {
   const [previous, current] = await getMonthlySeries(userId, month, 2);
   const txs = await getFlow(userId, monthRange(month));
-  const biggest = txs.filter((t) => classify(t) === "expense").sort((a, b) => b.amount - a.amount)[0];
+  const biggest = txs.filter((t) => ["expense", "investment"].includes(classify(t) ?? "")).sort((a, b) => b.amount - a.amount)[0];
   return {
     current,
     previous,
@@ -152,21 +152,21 @@ export async function getCalendar(userId: string, month: string, options?: { onl
   });
 }
 
-/** Tags do usuário com quantidade e totais (no mês, se informado; ignorados fora dos totais). */
+/** Tags do usuário com quantidade (igual à do extrato aberto pela tag) e totais, sem os ignorados. */
 export async function getTags(userId: string, month?: string) {
   const rows = await getPrisma().tag.findMany({
     where: { userId },
     orderBy: { name: "asc" },
     include: {
       transactions: {
-        where: { transaction: { isIgnored: false, ...(month ? { date: monthRange(month) } : {}) } },
-        select: { transaction: { select: { type: true, amount: true } } },
+        where: month ? { transaction: { date: monthRange(month) } } : {},
+        select: { transaction: { select: { type: true, amount: true, isIgnored: true } } },
       },
     },
   });
   return rows.map((tag) => {
     const sum = (type: string) =>
-      tag.transactions.filter((t) => t.transaction.type === type).reduce((s, t) => s + cents(Number(t.transaction.amount)), 0) / 100;
+      tag.transactions.filter((t) => t.transaction.type === type && !t.transaction.isIgnored).reduce((s, t) => s + cents(Number(t.transaction.amount)), 0) / 100;
     return { id: tag.id, name: tag.name, color: tag.color, count: tag.transactions.length, income: sum("INCOME"), expense: sum("EXPENSE") };
   });
 }

@@ -13,7 +13,7 @@ export default async function PerformancePage({ searchParams }: { searchParams: 
   const better = p.balanceDifference >= 0;
 
   const blocks = [
-    { id: "saved", label: "Economizado", value: `${p.savedPercent}%`, note: "das receitas do mês" },
+    { id: "saved", label: "Economizado", value: `${p.savedPercent}%`, note: "das receitas do mês; investimentos contam como economia" },
     {
       id: "difference",
       label: "Balanço x mês anterior",
@@ -21,7 +21,7 @@ export default async function PerformancePage({ searchParams }: { searchParams: 
       note: `${formatBRL(p.current.balance)} agora, ${formatBRL(p.previous.balance)} antes`,
     },
     { id: "income", label: "Receitas", value: formatBRL(p.current.income), note: `antes ${formatBRL(p.previous.income)}` },
-    { id: "expense", label: "Despesas", value: formatBRL(p.current.spent), note: `antes ${formatBRL(p.previous.spent)}` },
+    { id: "expense", label: "Despesas", value: formatBRL(p.current.spent), note: `antes ${formatBRL(p.previous.spent)}${p.current.investment ? ` · inclui ${formatBRL(p.current.investment)} em investimentos` : ""}` },
     {
       id: "biggest",
       label: "Maior despesa",
