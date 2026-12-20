@@ -2,7 +2,8 @@
 
 import { useState, useTransition } from "react";
 import { CreditCard, Pencil, Plus, Trash2 } from "lucide-react";
-import { deleteAccount } from "@/server/actions/accounts";
+import { deleteAccount, getAccountImpact, setAccountArchived } from "@/server/actions/accounts";
+import type { DeletionImpact } from "@/server/services/accounts";
 import type { AccountDTO } from "@/lib/account";
 import { formatBRL } from "@/lib/utils";
 import { AccountForm, ACCOUNT_TYPE_LABELS } from "./account-form";
@@ -16,14 +17,19 @@ export function AccountsManager({
   initialAccounts,
   predicted,
   totals,
+  initialEditId,
+  initialNewCard,
 }: {
   initialAccounts: AccountDTO[];
   predicted: Record<string, number>;
   totals: { current: number; predicted: number };
+  /** Vindos da tela de cartões: abrem o formulário direto. */
+  initialEditId?: string;
+  initialNewCard?: boolean;
 }) {
   const [accounts, setAccounts] = useState<AccountDTO[]>(initialAccounts);
-  const [creating, setCreating] = useState(false);
-  const [editingId, setEditingId] = useState<string | null>(null);
+  const [creating, setCreating] = useState(Boolean(initialNewCard));
+  const [editingId, setEditingId] = useState<string | null>(initialEditId ?? null);
   const [confirmId, setConfirmId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
@@ -35,6 +41,28 @@ export function AccountsManager({
   }
   const active = accounts.filter((a) => !a.archived);
   const archived = accounts.filter((a) => a.archived);
+
+  const [impact, setImpact] = useState<DeletionImpact | null>(null);
+
+  function askDelete(id: string) {
+    setError(null);
+    setImpact(null);
+    setConfirmId(id);
+    startTransition(async () => {
+      const res = await getAccountImpact(id);
+      if (res.ok) setImpact(res.impact);
+      else setError(res.error);
+    });
+  }
+
+  function handleArchive(id: string) {
+    setError(null);
+    startTransition(async () => {
+      const res = await setAccountArchived(id, true);
+      if (res.ok) setConfirmId(null);
+      else setError(res.error);
+    });
+  }
 
   function handleDelete(id: string) {
     setError(null);
@@ -88,6 +116,7 @@ export function AccountsManager({
         <div className="mb-4">
           <AccountForm
             accounts={accounts}
+            defaultType={initialNewCard ? "CREDIT_CARD" : undefined}
             onCancel={() => setCreating(false)}
             onDone={(account) => {
               setAccounts((prev) => [account, ...prev]);
@@ -169,28 +198,7 @@ export function AccountsManager({
                   >
                     {formatBRL(account.currentBalance)}
                   </span>
-                  {confirmId === account.id ? (
-                    <span className="flex items-center gap-2 text-sm">
-                      <span className="text-slate-300">Excluir?</span>
-                      <button
-                        type="button"
-                        data-testid="account-delete-confirm"
-                        disabled={pending}
-                        onClick={() => handleDelete(account.id)}
-                        className="px-2 py-1 rounded-lg bg-rose-600 hover:bg-rose-500 text-white disabled:opacity-60"
-                      >
-                        {pending ? "Excluindo..." : "Confirmar"}
-                      </button>
-                      <button
-                        type="button"
-                        disabled={pending}
-                        onClick={() => setConfirmId(null)}
-                        className="px-2 py-1 text-slate-300 hover:text-white"
-                      >
-                        Cancelar
-                      </button>
-                    </span>
-                  ) : (
+                  {confirmId !== account.id && (
                     <>
                       <button
                         type="button"
@@ -208,7 +216,7 @@ export function AccountsManager({
                         type="button"
                         aria-label={`Excluir ${account.name}`}
                         data-testid="account-delete"
-                        onClick={() => setConfirmId(account.id)}
+                        onClick={() => askDelete(account.id)}
                         className="p-2 text-slate-400 hover:text-rose-400"
                       >
                         <Trash2 className="w-4 h-4" />
@@ -216,6 +224,37 @@ export function AccountsManager({
                     </>
                   )}
                 </div>
+                {confirmId === account.id && (
+                  <div role="alertdialog" aria-label={`Excluir ${account.name}`} className="basis-full border border-rose-500/50 rounded-xl p-3 space-y-2 text-sm">
+                    {!impact ? (
+                      <p className="text-slate-400">Verificando o histórico...</p>
+                    ) : impact.transfers > 0 ? (
+                      <p data-testid="account-delete-warning" className="text-slate-200">
+                        Esta conta tem {impact.transfers} transferência(s) com outras contas e não pode ser excluída. Arquive para
+                        escondê-la e manter o histórico.
+                      </p>
+                    ) : (
+                      <p data-testid="account-delete-warning" className="text-slate-200">
+                        {impact.transactions + impact.recurring + impact.payments > 0
+                          ? `Excluir apaga de vez ${impact.transactions} lançamento(s), ${impact.recurring} recorrência(s)${account.type === "CREDIT_CARD" ? ` e ${impact.payments} pagamento(s) de fatura` : ""}. ${account.type !== "CREDIT_CARD" && impact.payments ? `${impact.payments} pagamento(s) de fatura ficam sem conta de origem. ` : ""}Para manter o histórico, arquive.`
+                          : "Excluir esta conta? Ela não tem histórico."}
+                      </p>
+                    )}
+                    <div className="flex flex-wrap justify-end gap-2">
+                      <button type="button" disabled={pending} onClick={() => setConfirmId(null)} className="px-3 py-2 text-slate-300 hover:text-white">
+                        Cancelar
+                      </button>
+                      <button type="button" data-testid="account-delete-archive" disabled={pending} onClick={() => handleArchive(account.id)} className="px-3 py-2 rounded-xl border border-slate-700 text-slate-200 disabled:opacity-60">
+                        Arquivar
+                      </button>
+                      {impact && impact.transfers === 0 && (
+                        <button type="button" data-testid="account-delete-confirm" disabled={pending} onClick={() => handleDelete(account.id)} className="px-3 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white disabled:opacity-60">
+                          {pending ? "Excluindo..." : "Excluir"}
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                )}
                 <div className="basis-full flex flex-wrap items-center justify-end gap-2">
                   {predicted[account.id] !== undefined && (
                     <span data-testid="account-predicted" className="mr-auto text-xs text-slate-400">

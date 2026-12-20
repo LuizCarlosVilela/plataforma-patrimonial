@@ -6,8 +6,9 @@ import { parseMonth } from "@/lib/finance";
 import { getAccountBalances } from "@/server/queries/home";
 import { applyDueRecurring } from "@/server/recurring";
 
-export default async function AccountsPage() {
+export default async function AccountsPage({ searchParams }: { searchParams: Promise<{ edit?: string; new?: string }> }) {
   const user = await requireUser();
+  const sp = await searchParams;
   await applyDueRecurring(user.id);
   const balances = await getAccountBalances(user.id, parseMonth(undefined));
   const predicted = Object.fromEntries(balances.accounts.map((a) => [a.id, a.predictedBalance]));
@@ -19,6 +20,9 @@ export default async function AccountsPage() {
 
   return (
     <AccountsManager
+      key={`${sp.edit ?? ""}-${sp.new ?? ""}`}
+      initialEditId={sp.edit}
+      initialNewCard={sp.new === "card"}
       initialAccounts={accounts}
       predicted={predicted}
       totals={{ current: balances.currentBalance, predicted: balances.predictedBalance }}

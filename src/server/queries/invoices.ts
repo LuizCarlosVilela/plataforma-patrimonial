@@ -1,6 +1,7 @@
 import { today } from "@/lib/finance";
-import { invoiceMonthFor, invoiceMonthOf, summarizeInvoice, summarizeInvoices, type InvoiceSummary } from "@/lib/invoice";
+import { invoiceDates, invoiceMonthFor, invoiceMonthOf, summarizeInvoice, summarizeInvoices, type InvoiceSummary } from "@/lib/invoice";
 import { getPrisma } from "@/lib/prisma";
+import { getPredicted } from "@/server/recurring";
 
 async function loadCards(userId: string, cardId?: string) {
   const rows = await getPrisma().account.findMany({
@@ -76,8 +77,13 @@ export async function getInvoice(userId: string, cardId: string, month?: string)
   const { card, txs, payments } = loaded;
   const now = today();
   const selected = month && /^20\d{2}-(0[1-9]|1[0-2])$/.test(month) ? month : invoiceMonthFor(now, card.closingDay, card.dueDay);
+  // Fixas que ainda vão cair nesta fatura: informativas, só entram no valor a pagar quando lançadas.
+  const predicted = (await getPredicted(userId, { lt: invoiceDates(selected, card.closingDay, card.dueDay).period.lt }))
+    .filter((p) => p.account.id === card.id && p.invoiceMonth === selected)
+    .map((p) => ({ id: p.id, type: p.type, amount: p.amount, description: p.description, date: p.date }));
   return {
     card,
+    predicted,
     invoice: summarizeInvoice(selected, card, txs, payments, now),
     items: txs
       .filter((t) => t.type !== "TRANSFER" && invoiceMonthOf(t, card) === selected)

@@ -3,6 +3,7 @@
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
+import { newPasswordSchema } from "@/lib/password";
 import { hashPassword, verifyPassword } from "@/server/auth/password";
 import { createSession, destroySession } from "@/server/auth/session";
 
@@ -13,7 +14,7 @@ export interface AuthFormState {
 const registerSchema = z.object({
   name: z.string().trim().min(2, "Informe seu nome (mínimo 2 caracteres)."),
   email: z.string().trim().toLowerCase().email("E-mail inválido."),
-  password: z.string().min(8, "A senha deve ter pelo menos 8 caracteres."),
+  password: newPasswordSchema,
 });
 
 const loginSchema = z.object({

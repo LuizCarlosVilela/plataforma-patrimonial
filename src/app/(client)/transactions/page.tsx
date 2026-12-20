@@ -1,7 +1,7 @@
 import { Suspense } from "react";
 import Link from "next/link";
 import { MonthPicker } from "@/components/dashboard/month-picker";
-import { monthRange, parseMonth } from "@/lib/finance";
+import { monthRange, parseDay, parseMonth } from "@/lib/finance";
 import { ArrowUpRight } from "lucide-react";
 import { getPrisma } from "@/lib/prisma";
 import { formatBRL } from "@/lib/utils";
@@ -14,7 +14,7 @@ import { applyDueRecurring } from "@/server/recurring";
 import { deleteRecurring } from "@/server/actions/recurring";
 import { TransactionList } from "@/components/transactions/transaction-list";
 import { MonthSummaryCards } from "@/components/transactions/month-summary";
-import { getMonthSummary } from "@/server/queries/home";
+import { getMonthSummary, getPeriodSummary } from "@/server/queries/home";
 
 type SearchParams = Record<string, string | string[] | undefined>;
 
@@ -61,9 +61,15 @@ export default async function TransactionsPage({ searchParams }: { searchParams:
     where: { account: { userId: user.id } },
     orderBy: { nextDate: "asc" },
   });
+  const wholePeriod = customRange || allPeriods;
+  const dayLabel = (value: string) => parseDay(value)?.toLocaleDateString("pt-BR", { timeZone: "UTC" });
+  const periodLabel = !wholePeriod
+    ? undefined
+    : [dayLabel(filters.from) && `de ${dayLabel(filters.from)}`, dayLabel(filters.to) && `até ${dayLabel(filters.to)}`].filter(Boolean).join(" ") ||
+      "todos os períodos";
   const [accountsCount, summary, result] = await Promise.all([
     prisma.account.count({ where: { userId: user.id, archivedAt: null } }),
-    getMonthSummary(user.id, month),
+    wholePeriod ? getPeriodSummary(user.id, period) : getMonthSummary(user.id, month),
     getTransactions({
       userId: user.id,
       type,
@@ -89,7 +95,7 @@ export default async function TransactionsPage({ searchParams }: { searchParams:
         filters={filters}
       />
 
-      <MonthSummaryCards summary={summary} />
+      <MonthSummaryCards summary={summary} period={periodLabel} />
 
       {!customRange && (
         <div className="mb-4">
@@ -112,7 +118,7 @@ export default async function TransactionsPage({ searchParams }: { searchParams:
       )}
 
       {recurring.length > 0 && (
-        <details className="bg-slate-900/70 border border-slate-800 rounded-xl p-3 mb-4" open>
+        <details className="bg-slate-900/70 border border-slate-800 rounded-xl p-3 mb-4">
           <summary className="text-sm text-slate-300 cursor-pointer">Recorrências mensais ({recurring.length})</summary>
           {recurring.map((r) => (
             <div key={r.id} data-testid="recurring-item" className="flex items-center justify-between gap-3 pt-2 text-sm">

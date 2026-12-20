@@ -3,7 +3,7 @@
 import { useState, useTransition } from "react";
 import { MoneyInput } from "@/components/forms/money-input";
 import { monthLabel, shiftMonth, today } from "@/lib/finance";
-import { invoiceMonthFor } from "@/lib/invoice";
+import { invoiceChoice, invoiceMonthFor } from "@/lib/invoice";
 import { formatMoney, parseMoney } from "@/lib/masks";
 import { cn } from "@/lib/utils";
 import { addTransaction, updateTransaction } from "@/server/actions/transactions";
@@ -54,7 +54,7 @@ export function EntryModal({ data, initialKind, preset, editing, onClose }: Prop
   const [destinationId, setDestinationId] = useState(editing?.transferAccount?.id ?? "");
   const [categoryId, setCategoryId] = useState(editing?.categoryId ?? "");
   const [isPaid, setIsPaid] = useState(editing?.isPaid ?? true);
-  const [invoiceMonth, setInvoiceMonth] = useState(editing?.invoiceMonth ?? preset?.invoiceMonth ?? "");
+  const [pickedMonth, setPickedMonth] = useState<string | null>(null);
   const [repeat, setRepeat] = useState(false);
   const [split, setSplit] = useState(false);
   const [count, setCount] = useState("2");
@@ -80,6 +80,11 @@ export function EntryModal({ data, initialKind, preset, editing, onClose }: Prop
   const roots = categories.filter((c) => !c.parentId || !categories.some((p) => p.id === c.parentId));
   const card = isCard ? data.accounts.find((a) => a.id === accountId) : undefined;
   const autoMonth = card && date ? invoiceMonthFor(new Date(`${date}T00:00:00Z`), card.closingDay, card.dueDay) : "";
+  const moved = editing
+    ? date !== editing.date.slice(0, 10) || accountId !== editing.account.id
+    : date !== todayIso || accountId !== (preset?.accountId ?? "");
+  const invoice = invoiceChoice(pickedMonth, editing ? editing.invoiceMonth : preset?.invoiceMonth, moved, Boolean(editing));
+  const invoiceMonth = invoice.value;
   const months = autoMonth ? Array.from({ length: 8 }, (_, i) => shiftMonth(autoMonth, i - 2)) : [];
   if (invoiceMonth && !months.includes(invoiceMonth)) months.unshift(invoiceMonth);
 
@@ -115,13 +120,18 @@ export function EntryModal({ data, initialKind, preset, editing, onClose }: Prop
       notes: notes.trim() || null,
       isIgnored: ignored,
       tagIds,
-      ...(isCard ? (invoiceMonth ? { invoiceMonth } : {}) : { isPaid }),
+      ...(isCard ? (invoice.send !== undefined ? { invoiceMonth: invoice.send } : {}) : { isPaid }),
     };
 
     startTransition(async () => {
       try {
         const result = editing
-          ? await updateTransaction(editing.id, base, series ? scope : "ONE")
+          ? await updateTransaction(
+              editing.id,
+              // Valor não alterado não é copiado para o resto da série (parcelas e meses podem diferir).
+              series && scope !== "ONE" && value === editing.amount ? { ...base, amount: undefined } : base,
+              series ? scope : "ONE",
+            )
           : await addTransaction({
               ...base,
               repeatMonthly: repeat && !isTransfer,
@@ -228,7 +238,7 @@ export function EntryModal({ data, initialKind, preset, editing, onClose }: Prop
         {isCard && (
           <div>
             <label className={label} htmlFor="tx-invoice">Fatura</label>
-            <select id="tx-invoice" data-testid="tx-invoice" value={invoiceMonth} onChange={(e) => setInvoiceMonth(e.target.value)} className={field} disabled={!card && !invoiceMonth}>
+            <select id="tx-invoice" data-testid="tx-invoice" value={invoiceMonth} onChange={(e) => setPickedMonth(e.target.value)} className={field} disabled={!card && !invoiceMonth}>
               <option value="">{autoMonth ? `Pela data (${monthLabel(autoMonth)})` : "Escolha o cartão"}</option>
               {months.map((m) => (
                 <option key={m} value={m}>{monthLabel(m)}</option>

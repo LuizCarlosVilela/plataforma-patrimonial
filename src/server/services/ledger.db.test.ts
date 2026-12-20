@@ -3,13 +3,14 @@
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 import { getPrisma } from "@/lib/prisma";
-import { today } from "@/lib/finance";
+import { shiftMonth, today } from "@/lib/finance";
 import { applyDueRecurring } from "@/server/recurring";
 import { getCardsOverview, getInvoice, getInvoiceHistory } from "@/server/queries/invoices";
-import { getCalendar, getHomeSummary, getMonthSummary, getPerformance, getTags } from "@/server/queries/home";
+import { getCalendar, getHomeSummary, getMonthSummary, getPerformance, getPeriodSummary, getTags } from "@/server/queries/home";
 import { getTransactions } from "@/server/queries/transactions";
+import { deletionImpact, editAccount, insertAccount, removeAccount } from "./accounts";
 import { payCardInvoice, undoCardPayment } from "./invoices";
-import { createTransactions, editTransaction, removeMany, removeTransactions, setPaid } from "./transactions";
+import { createTransactions, editTransaction, removeMany, removeTransactions, setPaid, type TransactionInput } from "./transactions";
 
 const host = new URL(process.env.DATABASE_URL ?? "postgresql://invalid").hostname;
 if (host !== "127.0.0.1" && host !== "localhost") throw new Error("test:db só roda contra banco local");
@@ -39,7 +40,7 @@ before(async () => {
 });
 
 after(async () => {
-  await prisma.user.deleteMany({ where: { id: { in: [userId, otherId] } } });
+  await prisma.user.deleteMany({ where: { OR: [{ id: { in: [userId, otherId] } }, { email: { startsWith: "fixa-" } }, { email: { startsWith: "cartao-" } }] } });
   await prisma.$disconnect();
 });
 
@@ -155,4 +156,121 @@ test("outro usuário não lê nem altera", async () => {
   await assert.rejects(payCardInvoice(otherId, { cardId: card, month: day.slice(0, 7) }), /Cartão não encontrado/);
   assert.equal(await getInvoice(otherId, card), null);
   assert.deepEqual(await balances(), before);
+});
+
+const nextMonth = shiftMonth(day.slice(0, 7), 1);
+const lastMonth = `${shiftMonth(day.slice(0, 7), -1)}-01`;
+const series = (ruleId: string) => prisma.transaction.findMany({ where: { recurringRuleId: ruleId }, orderBy: { date: "asc" } });
+
+/** Usuário isolado com uma fixa de 100 iniciada no mês passado (dois lançamentos já vencidos). */
+async function fixed(extra: Partial<TransactionInput> = {}) {
+  const owner = (await prisma.user.create({ data: { email: `fixa-${crypto.randomUUID()}@test.local`, name: "f" } })).id;
+  const account = await insertAccount(owner, { name: "Banco", type: "CHECKING", balance: 1000 });
+  const { id } = await createTransactions(owner, { ...base, accountId: account.id, date: lastMonth, repeatMonthly: true, ...extra });
+  await applyDueRecurring(owner);
+  const ruleId = (await prisma.transaction.findUniqueOrThrow({ where: { id } })).recurringRuleId!;
+  return { owner, account: account.id, id, ruleId };
+}
+
+test("fixa: excluir todos ou os próximos encerra a repetição", async () => {
+  const all = await fixed();
+  assert.equal(await balance(all.account), 800);
+  assert.equal((await removeTransactions(all.owner, all.id, "ALL")).count, 2);
+  assert.equal(await balance(all.account), 1000);
+  assert.equal(await prisma.recurringRule.count({ where: { id: all.ruleId } }), 0);
+
+  const forward = await fixed();
+  const second = (await series(forward.ruleId))[1];
+  assert.equal((await removeTransactions(forward.owner, second.id, "FORWARD")).count, 1);
+  assert.equal(await balance(forward.account), 900);
+  assert.equal(await prisma.recurringRule.count({ where: { id: forward.ruleId } }), 0);
+  assert.equal((await getMonthSummary(forward.owner, nextMonth)).expense, 0);
+});
+
+test("fixa: editar todos ou os próximos altera os lançamentos existentes", async () => {
+  const { owner, account, id, ruleId } = await fixed();
+  assert.equal((await editTransaction(owner, id, { amount: 150 }, "ALL")).count, 2);
+  assert.equal(await balance(account), 700);
+  const second = (await series(ruleId))[1];
+  assert.equal((await editTransaction(owner, second.id, { amount: 200 }, "FORWARD")).count, 1);
+  assert.deepEqual((await series(ruleId)).map((r) => Number(r.amount)), [150, 200]);
+  assert.equal((await getMonthSummary(owner, nextMonth)).expense, 200);
+});
+
+test("fixa: prevista nos meses futuros, sem duplicar ao vencer, mantendo observação, tags e ignorar", async () => {
+  const { owner, account, ruleId } = await fixed({ notes: "contrato", repeatCreatesPaid: false });
+  const summary = await getMonthSummary(owner, nextMonth);
+  assert.deepEqual([summary.expense, summary.expensePending], [100, 100]);
+  // 900 no banco, menos o pendente deste mês, menos o previsto do próximo.
+  assert.deepEqual([summary.currentBalance, summary.predictedBalance], [900, 700]);
+  const range = { from: `${nextMonth}-01`, to: `${nextMonth}-28` };
+  const listed = await getTransactions({ userId: owner, ...range });
+  assert.deepEqual([listed.total, listed.items[0].isPredicted], [1, true]);
+  assert.equal((await getCalendar(owner, nextMonth))[0].expense, 100);
+  assert.equal((await getPeriodSummary(owner, range)).spent, 100);
+  assert.equal((await getPeriodSummary(owner, {})).spent, 200);
+
+  const tag = await prisma.tag.create({ data: { userId: owner, name: "casa" } });
+  await prisma.recurringRule.update({ where: { id: ruleId }, data: { tagIds: [tag.id, "apagada"], isIgnored: true } });
+  // Vence: a prevista vira lançamento uma única vez.
+  await prisma.recurringRule.update({ where: { id: ruleId }, data: { nextDate: today() } });
+  await applyDueRecurring(owner);
+  await applyDueRecurring(owner);
+  const rows = await prisma.transaction.findMany({ where: { recurringRuleId: ruleId, date: today() }, include: { tags: true } });
+  const generated = rows.filter((r) => r.date.toISOString().slice(0, 10) !== lastMonth);
+  assert.equal(generated.length, 1);
+  assert.deepEqual([generated[0].notes, generated[0].isIgnored, generated[0].tags.map((t) => t.tagId)], ["contrato", true, [tag.id]]);
+  assert.equal(await balance(account), 900);
+});
+
+test("cartão: fatura em aberto do cadastro e ajuste entram na fatura e podem ser pagos", async () => {
+  const owner = (await prisma.user.create({ data: { email: `cartao-${crypto.randomUUID()}@test.local`, name: "c" } })).id;
+  const source = await insertAccount(owner, { name: "Banco", type: "CHECKING", balance: 1000 });
+  const form = { name: "Cartão", type: "CREDIT_CARD" as const, balance: 300, creditLimit: 5000, closingDay: 10, dueDay: 17 };
+  const created = await insertAccount(owner, form);
+  const current = async () => (await getInvoice(owner, created.id))!.invoice;
+  assert.deepEqual([await balance(created.id), (await current()).remaining], [300, 300]);
+  assert.equal((await getMonthSummary(owner, day.slice(0, 7))).expense, 0);
+
+  await editAccount(owner, created.id, { ...form, balance: 350, previousBalance: 300 });
+  assert.deepEqual([await balance(created.id), (await current()).remaining], [350, 350]);
+  await payCardInvoice(owner, { cardId: created.id, month: (await current()).month, accountId: source.id });
+  assert.deepEqual([await balance(created.id), await balance(source.id), (await current()).remaining], [0, 650, 0]);
+});
+
+test("conta: salvar o formulário não desfaz saldo alterado em outra tela", async () => {
+  const { owner, account } = await fixed();
+  const form = { name: "Renomeada", type: "CHECKING" as const };
+  // Formulário aberto quando o saldo era 1000; hoje é 800.
+  await editAccount(owner, account, { ...form, balance: 1000, previousBalance: 1000 });
+  assert.equal(await balance(account), 800);
+  await editAccount(owner, account, { ...form, balance: 1050, previousBalance: 1000 });
+  assert.equal(await balance(account), 850);
+});
+
+test("conta: exclusão avisa o que apaga e é bloqueada com transferências", async () => {
+  const { owner, account } = await fixed();
+  const other = await insertAccount(owner, { name: "Outra", type: "SAVINGS", balance: 0 });
+  assert.deepEqual(await deletionImpact(owner, account), { transactions: 2, recurring: 1, payments: 0, transfers: 0 });
+  await assert.rejects(removeAccount(otherId, account), /não encontrada/);
+  const { id } = await createTransactions(owner, { ...base, type: "TRANSFER", accountId: account, transferAccountId: other.id });
+  await assert.rejects(removeAccount(owner, account), /transferências/);
+  await assert.rejects(removeAccount(owner, other.id), /transferências/);
+  await removeTransactions(owner, id);
+  await removeAccount(owner, account);
+  assert.equal(await prisma.account.count({ where: { id: account } }), 0);
+});
+
+test("compra no cartão: mudar a data recalcula a fatura; 'pela data' desfaz a escolha", async () => {
+  const month = async (id: string) => (await prisma.transaction.findUniqueOrThrow({ where: { id } })).invoiceMonth;
+  const { id } = await createTransactions(userId, { ...base, accountId: card, date: "2027-01-05" });
+  assert.equal(await month(id), "2027-01");
+  await editTransaction(userId, id, { date: "2027-01-15" });
+  assert.equal(await month(id), "2027-02");
+  await editTransaction(userId, id, { invoiceMonth: "2027-05" });
+  await editTransaction(userId, id, { description: "outra" });
+  assert.equal(await month(id), "2027-05");
+  await editTransaction(userId, id, { invoiceMonth: null });
+  assert.equal(await month(id), "2027-02");
+  await removeTransactions(userId, id);
 });

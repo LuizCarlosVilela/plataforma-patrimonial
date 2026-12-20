@@ -75,7 +75,7 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
               <div key={t.id} className={cn("flex items-center justify-between gap-2 bg-slate-900/70 border border-slate-800 rounded-xl p-3 text-sm", t.isIgnored && "opacity-70")}>
                 <div className="min-w-0">
                   <p className="text-white truncate">{t.description}</p>
-                  <p className="text-xs text-slate-400 truncate">{t.accountName} · {t.isPaid ? "paga" : "pendente"}{t.isIgnored ? " · ignorada" : ""}</p>
+                  <p className="text-xs text-slate-400 truncate">{t.accountName} · {t.isPredicted ? "prevista" : t.isPaid ? "paga" : "pendente"}{t.isIgnored ? " · ignorada" : ""}</p>
                 </div>
                 <span className={t.type === "INCOME" ? "text-emerald-400" : t.type === "EXPENSE" ? "text-rose-400" : "text-slate-300"}>
                   {formatBRL(t.amount)}

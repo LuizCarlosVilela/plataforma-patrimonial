@@ -112,6 +112,9 @@ export async function createTransactions(userId: string, input: TransactionInput
           anchorDay: data.date.getUTCDate(),
           nextDate: nextMonthly(data.date, data.date.getUTCDate()),
           createsPaid: data.repeatCreatesPaid ?? data.isPaid ?? true,
+          notes: data.notes || null,
+          isIgnored: data.isIgnored ?? false,
+          tagIds,
         },
       });
       ruleId = rule.id;
@@ -178,16 +181,21 @@ function ledger(row: Stored): LedgerRow {
   };
 }
 
-/** O lançamento e, conforme o alcance, as demais parcelas do mesmo grupo. */
+/** O lançamento e, conforme o alcance, as demais parcelas do grupo ou ocorrências da mesma fixa. */
 async function targets(tx: Tx, userId: string, transactionId: string, reach: z.output<typeof scope>) {
   const main = await tx.transaction.findFirst({ where: { id: transactionId, account: { userId } }, include: withType });
   if (!main) throw new UserError("Transação não encontrada");
-  if (reach === "ONE" || !main.installmentGroupId) return { main, rows: [main] };
+  if (reach === "ONE" || !(main.installmentGroupId || main.recurringRuleId)) return { main, rows: [main] };
+  const forward = reach === "FORWARD";
   const rows = await tx.transaction.findMany({
     where: {
-      installmentGroupId: main.installmentGroupId,
       account: { userId },
-      ...(reach === "FORWARD" ? { installmentNumber: { gte: main.installmentNumber ?? 1 } } : {}),
+      ...(main.installmentGroupId
+        ? {
+            installmentGroupId: main.installmentGroupId,
+            ...(forward ? { installmentNumber: { gte: main.installmentNumber ?? 1 } } : {}),
+          }
+        : { recurringRuleId: main.recurringRuleId, ...(forward ? { date: { gte: main.date } } : {}) }),
     },
     include: withType,
   });
@@ -195,7 +203,8 @@ async function targets(tx: Tx, userId: string, transactionId: string, reach: z.o
 }
 
 /**
- * Campos ausentes ficam como estão; null limpa. Com alcance FORWARD/ALL as demais parcelas recebem
+ * Campos ausentes ficam como estão; null limpa. Com alcance FORWARD/ALL as demais parcelas (ou
+ * ocorrências da fixa) recebem
  * conta, categoria, descrição, valor, observação, ignorar e tags (data, pago e fatura são de cada uma).
  * Em lançamento fixo, FORWARD/ALL também atualiza a repetição.
  */
@@ -241,7 +250,8 @@ export async function editTransaction(userId: string, transactionId: string, inp
       if (isCard) {
         const moved = rowAccountId !== row.accountId || date.getTime() !== row.date.getTime();
         const computed = invoiceMonthFor(date, rowAccount.closingDay, rowAccount.dueDay);
-        if (isMain && data.invoiceMonth) invoiceMonth = data.invoiceMonth;
+        // null na edição: o usuário pediu "pela data".
+        if (isMain && data.invoiceMonth !== undefined) invoiceMonth = data.invoiceMonth ?? computed;
         else invoiceMonth = moved ? computed : (row.invoiceMonth ?? computed);
       }
       const next = {
@@ -280,6 +290,9 @@ export async function editTransaction(userId: string, transactionId: string, inp
           amount: data.amount,
           description: data.description,
           categoryId: data.categoryId,
+          notes: data.notes === undefined ? undefined : data.notes || null,
+          isIgnored: data.isIgnored,
+          tagIds,
         },
       });
     }
@@ -297,8 +310,12 @@ export async function removeTransactions(userId: string, transactionId: string, 
   const range = scope.parse(reach);
   id.parse(transactionId);
   return moneyTransaction(userId, async (tx) => {
-    const { rows } = await targets(tx, userId, transactionId, range);
+    const { main, rows } = await targets(tx, userId, transactionId, range);
     await remove(tx, rows);
+    // "Este e os próximos" ou "todos" numa fixa também encerra a repetição.
+    if (range !== "ONE" && main.recurringRuleId) {
+      await tx.recurringRule.deleteMany({ where: { id: main.recurringRuleId, account: { userId } } });
+    }
     return { count: rows.length };
   });
 }

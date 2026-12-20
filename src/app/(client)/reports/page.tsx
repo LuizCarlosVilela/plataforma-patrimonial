@@ -31,7 +31,7 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
     ["Data", "Descrição", "Tipo", "Categoria", "Conta", "Valor", "Situação"],
     ...txs.map((t) => [
       t.date.toLocaleDateString("pt-BR", { timeZone: "UTC" }),
-      t.description,
+      t.isPredicted ? `${t.description} (previsto)` : t.description,
       TYPE_LABEL[t.type],
       t.categoryName ?? "",
       t.accountName,

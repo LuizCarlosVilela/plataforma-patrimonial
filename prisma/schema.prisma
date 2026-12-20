@@ -338,6 +338,12 @@ model RecurringRule {
    * false: os próximos lançamentos nascem pendentes.
    */
   createsPaid Boolean         @default(true) @map("creates_paid")
+  /**
+   * Copiados para cada lançamento gerado.
+   */
+  notes       String?
+  isIgnored   Boolean         @default(false) @map("is_ignored")
+  tagIds      String[]        @default([]) @map("tag_ids")
 
   transactions Transaction[]
 

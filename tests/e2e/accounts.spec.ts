@@ -19,13 +19,9 @@ test.describe('Contas', () => {
     await expect(item).toBeVisible();
 
     await item.getByTestId('account-delete').click();
-    // Confirmação inline (primeiro clique só arma a exclusão)
-    const confirm = item.getByRole('button', { name: /confirmar|sim|excluir/i });
-    if (await confirm.first().isVisible().catch(() => false)) {
-      await confirm.first().click();
-    } else {
-      await page.getByRole('button', { name: /confirmar|sim, excluir/i }).first().click();
-    }
+    // O primeiro clique mostra o que será apagado; só o segundo exclui.
+    await expect(item.getByTestId('account-delete-warning')).toBeVisible();
+    await item.getByTestId('account-delete-confirm').click();
     await expect(page.getByTestId('account-item').filter({ hasText: name })).toHaveCount(0);
     expectNoConsoleErrors(errors);
   });

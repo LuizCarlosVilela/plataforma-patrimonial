@@ -2,6 +2,7 @@ import { prisma } from "@/lib/prisma";
 import { classify, queryPeriod, totals, type FlowTx } from "@/lib/finance";
 import { goalProgress } from "@/lib/goal";
 import { computeNetWorth } from "@/lib/net-worth";
+import { getPredicted } from "@/server/recurring";
 
 /**
  * Ferramentas do Advisor. TODAS são escopadas pelo userId da sessão
@@ -119,7 +120,12 @@ async function queryTransactions(userId: string, args: Record<string, unknown>) 
     }),
   ]);
 
-  const flows: FlowTx[] = all.map((t) => ({
+  // Fixas que ainda vão vencer no período entram nos totais, como no extrato.
+  const upcoming = (await getPredicted(userId, { gte: from, lt: new Date(to.getTime() + 86_400_000) })).filter(
+    (p) => !p.isIgnored && (!type || p.type === type) && (!category || p.category?.name.toLowerCase().includes(category.toLowerCase())),
+  );
+  const every = [...all, ...upcoming];
+  const flows: FlowTx[] = every.map((t) => ({
     type: t.type,
     amount: num(t.amount),
     date: t.date,
@@ -134,14 +140,14 @@ async function queryTransactions(userId: string, args: Record<string, unknown>) 
   flows.forEach((flow, i) => {
     const side = classify(flow);
     if (side !== "expense" && side !== "investment") return;
-    const key = all[i].category?.name ?? "Sem categoria";
+    const key = every[i].category?.name ?? "Sem categoria";
     byCategory[key] = (byCategory[key] ?? 0) + flow.amount;
   });
   const expense = (Math.round(sum.expense * 100) + Math.round(sum.investment * 100)) / 100;
 
   return {
     period: { from: from.toISOString().slice(0, 10), to: to.toISOString().slice(0, 10) },
-    totals: { income: sum.income, expense, investment: sum.investment, balance: sum.balance, count: all.length },
+    totals: { income: sum.income, expense, investment: sum.investment, balance: sum.balance, count: every.length },
     expensesByCategory: Object.entries(byCategory)
       .sort((a, b) => b[1] - a[1])
       .map(([category, total]) => ({ category, total })),

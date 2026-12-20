@@ -10,7 +10,9 @@ Valores em `number` (reais). Meses `"YYYY-MM"`. Datas de entrada `"YYYY-MM-DD"` 
 - Pagar fatura não é despesa: baixa conta e cartão.
 - Ignorados mexem no saldo e na fatura, mas ficam fora de totais, relatórios, orçamentos, tags e concierge.
 - Totais `income`/`expense` incluem pendentes (detalhados em `incomePending`/`expensePending`) e seguem a data da compra, não o mês da fatura.
-- Lançamentos fixos só são gerados quando vencem (`applyDueRecurring(userId)`); meses futuros não os mostram.
+- Lançamentos fixos são gravados quando vencem (`applyDueRecurring(userId)`). Antes disso aparecem como previstos (`isPredicted`, pendentes, só leitura) nos totais, saldo previsto, extrato com data final, calendário e tags; nada é gravado.
+- O saldo inicial e o ajuste da fatura de um cartão são lançamentos ignorados nos totais, na fatura aberta.
+- Editar conta: o saldo só muda pela diferença entre `balance` e `previousBalance`. Excluir conta com transferências é recusado.
 
 ## Lançamentos (`actions/transactions`)
 
@@ -36,7 +38,7 @@ deleteTransaction(id, scope?): void   // antigo, lança erro
 | `repeatMonthly`, `repeatCreatesPaid` | despesa/receita fixa; só na criação |
 | `installments: { count: 2..360, period?: "WEEKLY"\|"MONTHLY"\|"YEARLY", amountMode?: "TOTAL"\|"EACH" }` | `TOTAL` (padrão) divide `amount`; só na criação |
 
-Na edição, `FORWARD`/`ALL` aplica conta, categoria, descrição, valor, observação, ignorar e tags às parcelas (data, pago e fatura são de cada uma); em lançamento fixo também atualiza a repetição. Excluir um lançamento fixo não encerra a repetição (`deleteRecurring`).
+Na edição, `FORWARD`/`ALL` aplica conta, categoria, descrição, valor, observação, ignorar e tags às parcelas (data, pago e fatura são de cada uma); em lançamento fixo vale para as ocorrências existentes e atualiza a repetição. Excluir um lançamento fixo com `FORWARD`/`ALL` encerra a repetição; com `ONE`, não.
 
 A UI deve filtrar categorias por `kind` (`null` vale para os dois) e esconder arquivadas; o back não recusa tipo divergente.
 
@@ -53,7 +55,7 @@ getInvoiceHistory(userId, cardId): { card, invoices: InvoiceSummary[] } | null
 
 `Card` = `{ id, name, brand, bankName, color, closingDay, dueDay, paymentAccountId, archived, limit, used, available, usedPercent }`.
 `InvoiceSummary` = `{ month, total, paid, remaining, status: "OPEN"|"CLOSED"|"OVERDUE"|"PAID", closingDate, dueDate, period }`.
-`used` pode incluir saldo informado no cadastro do cartão, que não aparece em fatura nenhuma.
+`getInvoice` devolve também `predicted`: fixas que ainda vão cair na fatura (fora do valor a pagar).
 
 ## Extrato, início, relatórios
 

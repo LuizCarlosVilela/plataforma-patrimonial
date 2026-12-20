@@ -6,7 +6,7 @@ import { cn, formatBRL } from "@/lib/utils";
 import { requireUser } from "@/server/auth/session";
 import { getCardsOverview } from "@/server/queries/invoices";
 import { applyDueRecurring } from "@/server/recurring";
-import { monthLabel } from "@/lib/finance";
+import { monthLabel, today } from "@/lib/finance";
 
 export default async function CardsPage({ searchParams }: { searchParams: Promise<{ view?: string }> }) {
   const user = await requireUser();
@@ -18,18 +18,25 @@ export default async function CardsPage({ searchParams }: { searchParams: Promis
     prisma.account.findMany({ where: { userId: user.id, archivedAt: null, type: { not: "CREDIT_CARD" } }, select: { id: true, name: true }, orderBy: { name: "asc" } }),
     prisma.account.findMany({ where: { userId: user.id, archivedAt: { not: null }, type: "CREDIT_CARD" }, select: { id: true, name: true }, orderBy: { name: "asc" } }),
   ]);
-  const nextDue = overview.cards
-    .flatMap((c) => [c.current, ...c.pending])
-    .filter((i) => i.remaining > 0)
-    .sort((a, b) => a.dueDate.getTime() - b.dueDate.getTime())[0];
+  const unpaid = overview.cards.flatMap((c) => [c.current, ...c.pending]).filter((i) => i.remaining > 0);
+  const nextDue = unpaid.filter((i) => i.dueDate >= today()).sort((a, b) => a.dueDate.getTime() - b.dueDate.getTime())[0];
+  const overdue = unpaid.filter((i) => i.status === "OVERDUE");
+  const overdueTotal = overdue.reduce((s, i) => s + Math.round(i.remaining * 100), 0) / 100;
   const tab = (active: boolean) => cn("px-3 py-1.5 rounded-lg text-sm", active ? "bg-indigo-600" : "text-slate-400");
 
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between gap-2">
         <h1 className="text-xl font-bold text-white">Cartões</h1>
-        <Link href="/accounts" className="text-sm text-indigo-400 hover:underline">Novo cartão</Link>
+        <Link href="/accounts?new=card" className="text-sm text-indigo-400 hover:underline">Novo cartão</Link>
       </div>
+
+      {overdue.length > 0 && (
+        <p data-testid="cards-overdue" role="status" className="text-sm text-rose-400">
+          {overdue.length === 1 ? "1 fatura vencida" : `${overdue.length} faturas vencidas`}: {formatBRL(overdueTotal)}.{" "}
+          <Link href="/cards?view=closed" className="underline">Ver faturas fechadas</Link>
+        </p>
+      )}
 
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
         {[
@@ -65,7 +72,7 @@ export default async function CardsPage({ searchParams }: { searchParams: Promis
                 </div>
                 <div className="text-right">
                   <p data-testid="card-invoice-total" className="font-bold text-white">{formatBRL(invoice.remaining)}</p>
-                  <p className={cn("text-xs", INVOICE_STATUS[invoice.status].color)}>{INVOICE_STATUS[invoice.status].label} · vence {shortDate(invoice.dueDate)}</p>
+                  <p className={cn("text-xs", INVOICE_STATUS[invoice.status].color)}>{INVOICE_STATUS[invoice.status].label} · {invoice.status === "OVERDUE" ? "venceu" : "vence"} {shortDate(invoice.dueDate)}</p>
                 </div>
               </div>
               <div>
@@ -81,7 +88,7 @@ export default async function CardsPage({ searchParams }: { searchParams: Promis
                 )}
                 <Link href={`/cards/${card.id}?month=${invoice.month}`} className="px-3 py-2 rounded-xl border border-slate-700 text-xs text-slate-200">Ver fatura</Link>
                 <Link href={`/cards/${card.id}#historico`} className="px-3 py-2 rounded-xl border border-slate-700 text-xs text-slate-200">Histórico</Link>
-                <Link href="/accounts" className="px-3 py-2 rounded-xl border border-slate-700 text-xs text-slate-200">Editar</Link>
+                <Link href={`/accounts?edit=${card.id}`} className="px-3 py-2 rounded-xl border border-slate-700 text-xs text-slate-200">Editar</Link>
                 <ArchiveButton id={card.id} name={card.name} archived={false} />
               </div>
             </article>

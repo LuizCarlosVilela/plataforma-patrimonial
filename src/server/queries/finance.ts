@@ -1,14 +1,19 @@
 import { getPrisma } from "@/lib/prisma";
 import type { FlowTx } from "@/lib/finance";
+import { getPredicted } from "@/server/recurring";
 
 export interface ReportTx extends FlowTx {
   description: string;
   accountName: string;
   categoryName: string | null;
   isPaid: boolean;
+  /** Fixa que ainda vai vencer. */
+  isPredicted?: boolean;
 }
 
-export async function getFlow(userId: string, range: { gte: Date; lt: Date }): Promise<ReportTx[]> {
+/** Lançamentos do período mais as fixas previstas; `predicted: false` para períodos sem fim. */
+export async function getFlow(userId: string, range: { gte: Date; lt: Date }, { predicted = true } = {}): Promise<ReportTx[]> {
+  const upcoming = predicted ? (await getPredicted(userId, range)).filter((p) => !p.isIgnored) : [];
   const rows = await getPrisma().transaction.findMany({
     where: { account: { userId }, date: range, isIgnored: false },
     include: {
@@ -17,7 +22,7 @@ export async function getFlow(userId: string, range: { gte: Date; lt: Date }): P
     },
     orderBy: [{ date: "desc" }, { createdAt: "desc" }],
   });
-  return rows.map((t) => ({
+  const stored: ReportTx[] = rows.map((t) => ({
     isPaid: t.isPaid,
     type: t.type,
     amount: Number(t.amount),
@@ -30,4 +35,19 @@ export async function getFlow(userId: string, range: { gte: Date; lt: Date }): P
     rootCategoryId: t.category?.parent?.id ?? t.category?.id ?? null,
     rootCategoryName: t.category?.parent?.name ?? t.category?.name ?? null,
   }));
+  const expected: ReportTx[] = upcoming.map((p) => ({
+    isPaid: false,
+    isPredicted: true,
+    type: p.type,
+    amount: p.amount,
+    date: p.date,
+    description: p.description,
+    accountName: p.account.name,
+    accountType: p.account.type,
+    categoryId: p.category?.id ?? null,
+    categoryName: p.category?.name ?? null,
+    rootCategoryId: p.category?.parent?.id ?? p.category?.id ?? null,
+    rootCategoryName: p.category?.parent?.name ?? p.category?.name ?? null,
+  }));
+  return expected.length ? [...stored, ...expected].sort((a, b) => b.date.getTime() - a.date.getTime()) : stored;
 }

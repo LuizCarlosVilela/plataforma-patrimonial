@@ -1,10 +1,11 @@
 import { byCategory, type CategoryInfo } from "@/lib/aggregate";
 import { predictedBalance } from "@/lib/balance";
-import { classify, monthRange, shiftMonth, totals } from "@/lib/finance";
+import { classify, monthRange, parseDay, parseMonth, shiftMonth, totals } from "@/lib/finance";
 import { getPrisma } from "@/lib/prisma";
 import { getBudgets } from "@/server/queries/budgets";
 import { getFlow, type ReportTx } from "@/server/queries/finance";
 import { getCardsOverview } from "@/server/queries/invoices";
+import { getPredicted } from "@/server/recurring";
 
 const cents = (v: number) => Math.round(v * 100);
 
@@ -14,6 +15,7 @@ const cents = (v: number) => Math.round(v * 100);
  */
 export async function getAccountBalances(userId: string, month: string) {
   const until = monthRange(month).lt;
+  const upcoming = await getPredicted(userId, { lt: until });
   const accounts = await getPrisma().account.findMany({
     where: { userId, archivedAt: null, type: { not: "CREDIT_CARD" } },
     orderBy: { name: "asc" },
@@ -43,6 +45,7 @@ export async function getAccountBalances(userId: string, month: string) {
             transfer: t.type === "TRANSFER" ? ("OUT" as const) : undefined,
           })),
         ...a.transfersIn.map((t) => ({ type: "TRANSFER" as const, amount: Number(t.amount), isPaid: false, transfer: "IN" as const })),
+        ...upcoming.filter((p) => p.account.id === a.id).map((p) => ({ type: p.type, amount: p.amount, isPaid: false })),
       ]),
     };
   });
@@ -77,6 +80,19 @@ function monthTotals(txs: ReportTx[]) {
 /** Cards do extrato: saldo atual, previsto, receitas, despesas e balanço do mês. */
 export async function getMonthSummary(userId: string, month: string) {
   const [balances, txs] = await Promise.all([getAccountBalances(userId, month), getFlow(userId, monthRange(month))]);
+  return { month, currentBalance: balances.currentBalance, predictedBalance: balances.predictedBalance, ...monthTotals(txs) };
+}
+
+/**
+ * Resumo do extrato quando há datas escolhidas ou "todos os períodos": os mesmos lançamentos que a
+ * lista mostra. Sem data final não há previsto de fixas. O saldo previsto vai até o mês da data final.
+ */
+export async function getPeriodSummary(userId: string, period: { from?: string; to?: string }) {
+  const gte = parseDay(period.from);
+  const to = parseDay(period.to);
+  const month = period.to && to ? period.to.slice(0, 7) : parseMonth(undefined);
+  const range = { gte: gte ?? new Date("1900-01-01T00:00:00Z"), lt: to ? new Date(to.getTime() + 86_400_000) : new Date("9999-01-01T00:00:00Z") };
+  const [balances, txs] = await Promise.all([getAccountBalances(userId, month), getFlow(userId, range, { predicted: Boolean(to) })]);
   return { month, currentBalance: balances.currentBalance, predictedBalance: balances.predictedBalance, ...monthTotals(txs) };
 }
 
@@ -133,7 +149,8 @@ export async function getCalendar(userId: string, month: string, options?: { onl
     include: { account: { select: { name: true, type: true } }, category: { select: { id: true, name: true, color: true, icon: true } } },
     orderBy: [{ date: "asc" }, { createdAt: "asc" }],
   });
-  const items = rows.map((t) => ({
+  const upcoming = await getPredicted(userId, monthRange(month));
+  const stored = rows.map((t) => ({
     id: t.id,
     type: t.type,
     amount: Number(t.amount),
@@ -144,7 +161,22 @@ export async function getCalendar(userId: string, month: string, options?: { onl
     category: t.category,
     isPaid: t.isPaid,
     isIgnored: t.isIgnored,
+    isPredicted: false,
   }));
+  const expected = upcoming.map((p) => ({
+    id: p.id,
+    type: p.type,
+    amount: p.amount,
+    description: p.description,
+    date: p.date.toISOString().slice(0, 10),
+    accountName: p.account.name,
+    accountType: p.account.type,
+    category: p.category && { id: p.category.id, name: p.category.name, color: p.category.color, icon: p.category.icon },
+    isPaid: false,
+    isIgnored: p.isIgnored,
+    isPredicted: true,
+  }));
+  const items = [...stored, ...expected].sort((a, b) => a.date.localeCompare(b.date));
   return [...new Set(items.map((i) => i.date))].map((date) => {
     const list = items.filter((i) => i.date === date);
     const sum = totals(list.map((i) => ({ ...i, date: new Date(date), categoryId: null, rootCategoryId: null, rootCategoryName: null })));
@@ -164,9 +196,13 @@ export async function getTags(userId: string, month?: string) {
       },
     },
   });
+  const upcoming = month ? await getPredicted(userId, monthRange(month)) : [];
   return rows.map((tag) => {
-    const sum = (type: string) =>
-      tag.transactions.filter((t) => t.transaction.type === type && !t.transaction.isIgnored).reduce((s, t) => s + cents(Number(t.transaction.amount)), 0) / 100;
-    return { id: tag.id, name: tag.name, color: tag.color, count: tag.transactions.length, income: sum("INCOME"), expense: sum("EXPENSE") };
+    const list = [
+      ...tag.transactions.map((t) => ({ type: t.transaction.type, amount: Number(t.transaction.amount), isIgnored: t.transaction.isIgnored })),
+      ...upcoming.filter((p) => p.tagIds.includes(tag.id)),
+    ];
+    const sum = (type: string) => list.filter((t) => t.type === type && !t.isIgnored).reduce((s, t) => s + cents(t.amount), 0) / 100;
+    return { id: tag.id, name: tag.name, color: tag.color, count: list.length, income: sum("INCOME"), expense: sum("EXPENSE") };
   });
 }

@@ -45,7 +45,7 @@ export function TransactionRow({
   return (
     <div data-testid="tx-row" className={cn("bg-slate-900/70 border border-slate-800 rounded-xl p-3", tx.isIgnored && "opacity-70")}>
       <div className="flex items-center gap-2 sm:gap-3">
-        {onSelect && (
+        {onSelect && !tx.isPredicted && (
           <input type="checkbox" aria-label={`Selecionar ${tx.description}`} checked={selected} onChange={(e) => onSelect(e.target.checked)} className="w-4 h-4 shrink-0 accent-[#b08a3e]" />
         )}
         <div
@@ -83,6 +83,12 @@ export function TransactionRow({
           {formatBRL(tx.amount)}
         </span>
       </div>
+      {tx.isPredicted ? (
+        <p data-testid="tx-predicted" className="mt-1 text-[11px] text-indigo-300">
+          <Clock className="inline w-3 h-3 mr-1" />
+          Prevista (fixa){tx.invoiceMonth ? ` · fatura de ${monthLabel(tx.invoiceMonth)}` : ""}
+        </p>
+      ) : (
       <div className="flex flex-wrap items-center justify-end gap-1 mt-1">
         {isCard ? (
           <span className="mr-auto text-[11px] text-slate-400">{tx.invoiceMonth ? `Fatura de ${monthLabel(tx.invoiceMonth)}` : "No cartão"}</span>
@@ -124,6 +130,7 @@ export function TransactionRow({
           </>
         )}
       </div>
+      )}
       {error && <p role="alert" className="text-sm text-rose-400">{error}</p>}
     </div>
   );
@@ -134,8 +141,9 @@ export function TransactionList({ items }: { items: TransactionItem[] }) {
   const [confirming, setConfirming] = useState(false);
   const [message, setMessage] = useState("");
   const [pending, startTransition] = useTransition();
-  // Só vale o que ainda está na página.
-  const selected = selection.filter((id) => items.some((t) => t.id === id));
+  // Só vale o que ainda está na página; previstos não podem ser alterados.
+  const selectable = items.filter((t) => !t.isPredicted);
+  const selected = selection.filter((id) => selectable.some((t) => t.id === id));
 
   const groups = new Map<string, TransactionItem[]>();
   for (const tx of items) {
@@ -166,8 +174,8 @@ export function TransactionList({ items }: { items: TransactionItem[] }) {
           <input
             type="checkbox"
             data-testid="tx-select-all"
-            checked={selected.length > 0 && selected.length === items.length}
-            onChange={(e) => setSelection(e.target.checked ? items.map((t) => t.id) : [])}
+            checked={selected.length > 0 && selected.length === selectable.length}
+            onChange={(e) => setSelection(e.target.checked ? selectable.map((t) => t.id) : [])}
             className="w-4 h-4 accent-[#b08a3e]"
           />
           {selected.length ? `${selected.length} selecionada(s)` : "Selecionar todas da página"}

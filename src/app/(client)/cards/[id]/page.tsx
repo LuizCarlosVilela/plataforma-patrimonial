@@ -25,7 +25,7 @@ export default async function InvoicePage({
   await applyDueRecurring(user.id);
   const data = await getInvoice(user.id, id, (await searchParams).month);
   if (!data) notFound();
-  const { card, invoice, items, payments } = data;
+  const { card, invoice, items, payments, predicted } = data;
   const [history, all, accounts] = await Promise.all([
     getInvoiceHistory(user.id, id),
     getTransactions({ userId: user.id, accountId: id, pageSize: 5000 }),
@@ -90,6 +90,19 @@ export default async function InvoicePage({
           <TransactionRow key={tx.id} tx={tx} />
         ))}
       </section>
+
+      {predicted.length > 0 && (
+        <section data-testid="invoice-predicted" className="bg-slate-900/70 border border-slate-800 rounded-xl p-4 space-y-1">
+          <h2 className="text-sm font-semibold text-slate-200">Previstas (fixas)</h2>
+          <p className="text-xs text-slate-400">Entram no valor da fatura na data de cada uma.</p>
+          {predicted.map((p) => (
+            <div key={p.id} className="flex justify-between gap-2 text-sm">
+              <span className="text-slate-300 truncate">{shortDate(p.date)} · {p.description}</span>
+              <span className="text-white shrink-0">{formatBRL(p.amount)}</span>
+            </div>
+          ))}
+        </section>
+      )}
 
       <section id="historico" className="bg-slate-900/70 border border-slate-800 rounded-xl p-4 space-y-1">
         <h2 className="text-sm font-semibold text-slate-200">Histórico de faturas</h2>

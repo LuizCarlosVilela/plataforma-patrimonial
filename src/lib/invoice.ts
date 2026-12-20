@@ -123,3 +123,15 @@ export function summarizeInvoices(
   const months = new Set([...txs.filter((t) => t.type !== "TRANSFER").map((t) => invoiceMonthOf(t, card)), ...payments.map((p) => p.month)]);
   return [...months].sort().map((month) => summarizeInvoice(month, card, txs, payments, today));
 }
+
+/**
+ * Fatura no formulário de lançamento. `picked` é a escolha do usuário (null: não mexeu; "": pela data).
+ * Sem escolha, a fatura que já estava (`kept`) só vale enquanto data e cartão não mudam.
+ * `value` é o que o campo mostra; `send` é o que vai ao servidor (undefined: não enviar).
+ */
+export function invoiceChoice(picked: string | null, kept: string | null | undefined, moved: boolean, editing: boolean) {
+  if (picked !== null) return { value: picked, send: picked || null };
+  const value = moved ? "" : (kept ?? "");
+  // Na edição o servidor mantém ou recalcula sozinho; no lançamento novo a fatura de origem precisa ir.
+  return { value, send: editing ? undefined : value || undefined };
+}

@@ -83,3 +83,10 @@ export function monthLabel(month: string): string {
     timeZone: "UTC",
   });
 }
+
+/** "YYYY-MM-DD" à meia-noite UTC; undefined se não for uma data. */
+export function parseDay(value: string | undefined): Date | undefined {
+  if (!value || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return undefined;
+  const date = new Date(`${value}T00:00:00Z`);
+  return Number.isNaN(date.getTime()) ? undefined : date;
+}

@@ -23,12 +23,16 @@ interface AccountFormProps {
   accounts: AccountDTO[];
   onDone: (account: AccountDTO) => void;
   onCancel: () => void;
+  /** Tipo inicial de uma conta nova. */
+  defaultType?: AccountTypeValue;
 }
 
-export function AccountForm({ account, accounts, onDone, onCancel }: AccountFormProps) {
+export function AccountForm({ account, accounts, onDone, onCancel, defaultType = "CHECKING" }: AccountFormProps) {
   const [name, setName] = useState(account?.name ?? "");
-  const [type, setType] = useState<AccountTypeValue>(account?.type ?? "CHECKING");
-  const [balance, setBalance] = useState(formatMoney(account?.currentBalance ?? 0));
+  const [type, setType] = useState<AccountTypeValue>(account?.type ?? defaultType);
+  // Saldo de quando o formulário abriu: só a diferença digitada é aplicada.
+  const [openedBalance] = useState(account?.currentBalance ?? 0);
+  const [balance, setBalance] = useState(formatMoney(openedBalance));
   const [creditLimit, setCreditLimit] = useState(account?.creditLimit != null ? formatMoney(account.creditLimit) : "");
   const [closingDay, setClosingDay] = useState(account?.closingDay?.toString() ?? "");
   const [dueDay, setDueDay] = useState(account?.dueDay?.toString() ?? "");
@@ -67,7 +71,7 @@ export function AccountForm({ account, accounts, onDone, onCancel }: AccountForm
           paymentAccountId: paymentAccountId || undefined,
         }),
       };
-      const res = account ? await updateAccount(account.id, input) : await createAccount(input);
+      const res = account ? await updateAccount(account.id, { ...input, previousBalance: openedBalance }) : await createAccount(input);
       if (res.ok) onDone(res.account);
       else setError(res.error);
     });
