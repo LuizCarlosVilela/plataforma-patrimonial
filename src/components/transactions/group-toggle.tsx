@@ -1,6 +1,6 @@
 "use client";
 
-import { useTransition } from "react";
+import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { GROUP_COOKIE } from "@/lib/invoice-lines";
 
@@ -8,14 +8,17 @@ import { GROUP_COOKIE } from "@/lib/invoice-lines";
 export function GroupToggle({ grouped }: { grouped: boolean }) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
+  // a caixa muda na hora; a lista acompanha quando o servidor responde
+  const [checked, setChecked] = useState(grouped);
   return (
     <label className="flex items-center gap-2 text-sm text-slate-300 mb-3">
       <input
         type="checkbox"
         data-testid="tx-group-card"
-        checked={grouped}
+        checked={checked}
         disabled={pending}
         onChange={(e) => {
+          setChecked(e.target.checked);
           document.cookie = `${GROUP_COOKIE}=${e.target.checked ? "1" : "0"}; path=/; max-age=31536000; samesite=lax`;
           startTransition(() => router.refresh());
         }}
