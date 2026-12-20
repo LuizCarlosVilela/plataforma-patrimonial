@@ -1,7 +1,9 @@
 "use client";
 
 import { MoneyInput } from "@/components/forms/money-input";
-import { parseMoney } from "@/lib/masks";
+import { formatMoney, parseMoney } from "@/lib/masks";
+import { today } from "@/lib/finance";
+import { GOAL_TEMPLATES, goalSuggestion } from "@/lib/goal-templates";
 import { useState, useTransition } from "react";
 import { Plus, Target, Trash2 } from "lucide-react";
 import {
@@ -27,16 +29,14 @@ function monthlyNeeded(goal: GoalDTO): { value: number; months: number } | null 
 
 type AccountOption = { id: string; name: string };
 
-const TEMPLATES = [
-  "Reserva de emergência", "Carro", "Casa", "Reforma", "Viagem", "Despesas médicas", "Quitar dívida",
-];
-
 function GoalForm({
   accounts,
+  monthlyExpense,
   onDone,
   onCancel,
 }: {
   accounts: AccountOption[];
+  monthlyExpense: number;
   onDone: (g: GoalDTO) => void;
   onCancel: () => void;
 }) {
@@ -46,6 +46,17 @@ function GoalForm({
   const [date, setDate] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
+
+  /** Valor e prazo que o usuário digitou não são trocados pelo modelo. */
+  const [typed, setTyped] = useState({ target: false, date: false });
+  const suggestion = goalSuggestion(title, today().toISOString().slice(0, 10), monthlyExpense);
+
+  function pick(template: string) {
+    const next = goalSuggestion(template, today().toISOString().slice(0, 10), monthlyExpense);
+    setTitle(template);
+    if (!typed.target) setTarget(next ? formatMoney(next.target) : "");
+    if (!typed.date) setDate(next?.date ?? "");
+  }
 
   function submit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -70,18 +81,19 @@ function GoalForm({
       <div>
         <span className="block text-xs text-slate-400 mb-1">Modelo</span>
         <div className="flex flex-wrap gap-2" role="group" aria-label="Modelos de meta">
-          {["", ...TEMPLATES].map((t) => (
+          {["", ...GOAL_TEMPLATES.map((g) => g.title)].map((t) => (
             <button
               key={t || "custom"}
               type="button"
               aria-pressed={title === t}
-              onClick={() => setTitle(t)}
+              onClick={() => pick(t)}
               className={`px-3 py-1.5 rounded-full border text-xs ${title === t ? "border-indigo-500 bg-indigo-600" : "border-slate-700 text-slate-300"}`}
             >
               {t || "Personalizada"}
             </button>
           ))}
         </div>
+        {suggestion && <p data-testid="goal-hint" className="text-xs text-slate-400 mt-2">{suggestion.hint}</p>}
       </div>
       <div>
         <label htmlFor="goal-title" className="block text-xs text-slate-400 mb-1">
@@ -107,7 +119,10 @@ function GoalForm({
             data-testid="goal-target"
             className={field}
             value={target}
-            onValueChange={setTarget}
+            onValueChange={(v) => {
+              setTarget(v);
+              setTyped((t) => ({ ...t, target: v !== "" }));
+            }}
             required
           />
         </div>
@@ -121,7 +136,10 @@ function GoalForm({
             className={field}
             type="date"
             value={date}
-            onChange={(e) => setDate(e.target.value)}
+            onChange={(e) => {
+              setDate(e.target.value);
+              setTyped((t) => ({ ...t, date: e.target.value !== "" }));
+            }}
           />
         </div>
       </div>
@@ -328,7 +346,7 @@ function GoalItem({
   );
 }
 
-export function GoalsManager({ initialGoals, accounts }: { initialGoals: GoalDTO[]; accounts: AccountOption[] }) {
+export function GoalsManager({ initialGoals, accounts, monthlyExpense = 0 }: { initialGoals: GoalDTO[]; accounts: AccountOption[]; monthlyExpense?: number }) {
   const [goals, setGoals] = useState<GoalDTO[]>(initialGoals);
   const [creating, setCreating] = useState(false);
   const [tab, setTab] = useState<"open" | "done">("open");
@@ -356,6 +374,7 @@ export function GoalsManager({ initialGoals, accounts }: { initialGoals: GoalDTO
       {creating && (
         <GoalForm
           accounts={accounts}
+          monthlyExpense={monthlyExpense}
           onCancel={() => setCreating(false)}
           onDone={(g) => {
             setGoals((prev) => [g, ...prev]);

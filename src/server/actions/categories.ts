@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { findDuplicateCategory, type CategoryKindValue } from "@/lib/category";
+import { findDuplicateCategory, moveInOrder, sortByOrder, type CategoryKindValue } from "@/lib/category";
 import { getPrisma } from "@/lib/prisma";
 import { text, type FormState } from "@/lib/form";
 import { requireUser } from "@/server/auth/session";
@@ -114,4 +114,25 @@ export async function deleteCategory(_prev: FormState, formData: FormData): Prom
   await getPrisma().category.deleteMany({ where: { id: text(formData, "id"), userId: user.id } });
   refresh();
   return {};
+}
+
+/**
+ * Move uma categoria uma posição entre as irmãs que aparecem na mesma aba. A ordem é do usuário:
+ * categorias padrão também podem ser reordenadas sem afetar outras pessoas.
+ */
+export async function moveCategory(id: string, siblings: string[], direction: "up" | "down"): Promise<void> {
+  const user = await requireUser();
+  const prisma = getPrisma();
+  if (direction !== "up" && direction !== "down") return;
+  const [categories, row] = await Promise.all([
+    visibleCategories(user.id),
+    prisma.user.findUniqueOrThrow({ where: { id: user.id }, select: { categoryOrder: true } }),
+  ]);
+  const known = new Set(categories.map((c) => c.id));
+  const list = [...new Set(siblings)].filter((s) => known.has(s));
+  // A ordem atual completa: sem ela, mover uma categoria levaria as não ordenadas para o fim.
+  const byName = categories.sort((a, b) => a.name.localeCompare(b.name, "pt-BR"));
+  const order = sortByOrder(byName, row.categoryOrder).map((c) => c.id);
+  await prisma.user.update({ where: { id: user.id }, data: { categoryOrder: moveInOrder(order, list, id, direction) } });
+  refresh();
 }

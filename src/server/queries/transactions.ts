@@ -17,6 +17,7 @@ export interface TransactionItem {
   transferAccount: { id: string; name: string } | null;
   isPaid: boolean;
   isIgnored: boolean;
+  isFavorite: boolean;
   invoiceMonth: string | null;
   installmentGroupId: string | null;
   installmentNumber: number | null;
@@ -81,6 +82,7 @@ async function predictedItems(params: GetTransactionsParams, from: Date | undefi
     transferAccount: null,
     isPaid: false,
     isIgnored: p.isIgnored,
+    isFavorite: false,
     invoiceMonth: p.invoiceMonth,
     installmentGroupId: null,
     installmentNumber: null,
@@ -145,6 +147,7 @@ export async function getTransactions(params: GetTransactionsParams): Promise<Ge
     transferAccount: r.transferAccount,
     isPaid: r.isPaid,
     isIgnored: r.isIgnored,
+    isFavorite: r.isFavorite,
     invoiceMonth: r.invoiceMonth,
     installmentGroupId: r.installmentGroupId,
     installmentNumber: r.installmentNumber,

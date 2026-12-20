@@ -3,7 +3,7 @@ import { predictedBalance } from "@/lib/balance";
 import { classify, monthRange, parseDay, parseMonth, shiftMonth, totals } from "@/lib/finance";
 import { getPrisma } from "@/lib/prisma";
 import { getBudgets } from "@/server/queries/budgets";
-import { getFlow, type ReportTx } from "@/server/queries/finance";
+import { getFlow, type FlowFilter, type ReportTx } from "@/server/queries/finance";
 import { getCardsOverview } from "@/server/queries/invoices";
 import { getPredicted } from "@/server/recurring";
 
@@ -115,16 +115,16 @@ export async function getHomeSummary(userId: string, month: string) {
   };
 }
 
-export async function getCategoryReport(userId: string, month: string) {
-  const [txs, info] = await Promise.all([getFlow(userId, monthRange(month)), categoryInfo(userId)]);
+export async function getCategoryReport(userId: string, month: string, filter: FlowFilter = {}) {
+  const [txs, info] = await Promise.all([getFlow(userId, monthRange(month), filter), categoryInfo(userId)]);
   return { month, expense: byCategory(txs, "expense", info), income: byCategory(txs, "income", info) };
 }
 
 /** Série dos `count` meses até `month`, para os gráficos de linha e barras. */
-export async function getMonthlySeries(userId: string, month: string, count = 6) {
+export async function getMonthlySeries(userId: string, month: string, count = 6, filter: FlowFilter = {}) {
   const size = Math.min(Math.max(Math.floor(count) || 6, 1), 24);
   const months = Array.from({ length: size }, (_, i) => shiftMonth(month, i - size + 1));
-  const txs = await getFlow(userId, { gte: monthRange(months[0]).gte, lt: monthRange(month).lt });
+  const txs = await getFlow(userId, { gte: monthRange(months[0]).gte, lt: monthRange(month).lt }, filter);
   return months.map((m) => ({ month: m, ...monthTotals(txs.filter((t) => t.date.toISOString().startsWith(m))) }));
 }
 

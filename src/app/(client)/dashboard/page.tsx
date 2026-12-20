@@ -12,6 +12,8 @@ import { CashFlow } from "@/components/dashboard/cash-flow";
 import { parseMonth } from "@/lib/finance";
 import { getHomeSummary } from "@/server/queries/home";
 import { BudgetSummary, CardInvoices } from "@/components/dashboard/home-blocks";
+import { FavoritesBlock } from "@/components/dashboard/favorites-block";
+import { EventsCalendar, MyAccounts, PendingEntries, PeriodBalances, SavingsInsight, SpendingFrequency } from "@/components/dashboard/optional-blocks";
 
 const ORBITS = [
   { num: "01", title: "Órbita Corporativa", desc: "Gestão estratégica da empresa e separação caixa-pessoal", icon: ShieldCheck },
@@ -127,9 +129,23 @@ export default async function DashboardPage({
         <CashFlow userId={user.id} month={selectedMonth} view={view === "year" ? "year" : "month"} summary={summary} />
       )}
 
+      {show.has("accounts") && <MyAccounts accounts={summary.accounts} />}
+
+      {show.has("pending") && <PendingEntries userId={user.id} month={selectedMonth} />}
+
+      {show.has("favorites") && <FavoritesBlock />}
+
       {show.has("invoices") && <CardInvoices cards={summary.cards.cards} />}
 
       {show.has("budget") && <BudgetSummary budget={summary.budget} month={selectedMonth} />}
+
+      {show.has("frequency") && <SpendingFrequency userId={user.id} month={selectedMonth} />}
+
+      {show.has("events") && <EventsCalendar userId={user.id} month={selectedMonth} />}
+
+      {show.has("balances") && <PeriodBalances userId={user.id} month={selectedMonth} />}
+
+      {show.has("insight") && <SavingsInsight userId={user.id} month={selectedMonth} />}
 
       {show.has("transactions") && (
         <section className="mb-6">

@@ -6,10 +6,11 @@ import { monthLabel, shiftMonth, today } from "@/lib/finance";
 import { invoiceChoice, invoiceMonthFor } from "@/lib/invoice";
 import { formatMoney, parseMoney } from "@/lib/masks";
 import { cn } from "@/lib/utils";
+import { setFavorite } from "@/server/actions/favorites";
 import { addTransaction, updateTransaction } from "@/server/actions/transactions";
 import type { TransactionItem } from "@/server/queries/transactions";
 import { ModalShell } from "./modal-shell";
-import type { EntryData, EntryKind, EntryPreset } from "./types";
+import type { EntryData, EntryFavorite, EntryKind, EntryPreset } from "./types";
 
 const field =
   "w-full min-w-0 bg-slate-900 border border-slate-700 rounded-xl px-3 py-2.5 text-sm text-white placeholder-slate-500 focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500";
@@ -44,15 +45,18 @@ export function EntryModal({ data, initialKind, preset, editing, onClose }: Prop
   const todayIso = iso(today());
   const yesterdayIso = iso(new Date(today().getTime() - 86_400_000));
 
+  const template = preset?.favorite;
   const [kind, setKind] = useState<EntryKind>(
-    editing ? (editing.type === "TRANSFER" ? "TRANSFER" : editing.account.type === "CREDIT_CARD" ? "CARD" : editing.type) : initialKind,
+    editing
+      ? editing.type === "TRANSFER" ? "TRANSFER" : editing.account.type === "CREDIT_CARD" ? "CARD" : editing.type
+      : (template?.kind ?? initialKind),
   );
-  const [amount, setAmount] = useState(editing ? formatMoney(editing.amount) : "");
-  const [description, setDescription] = useState(editing?.description ?? "");
+  const [amount, setAmount] = useState(editing ? formatMoney(editing.amount) : template ? formatMoney(template.amount) : "");
+  const [description, setDescription] = useState(editing?.description ?? template?.description ?? "");
   const [date, setDate] = useState(editing ? editing.date.slice(0, 10) : todayIso);
-  const [accountId, setAccountId] = useState(editing?.account.id ?? preset?.accountId ?? "");
-  const [destinationId, setDestinationId] = useState(editing?.transferAccount?.id ?? "");
-  const [categoryId, setCategoryId] = useState(editing?.categoryId ?? "");
+  const [accountId, setAccountId] = useState(editing?.account.id ?? template?.accountId ?? preset?.accountId ?? "");
+  const [destinationId, setDestinationId] = useState(editing?.transferAccount?.id ?? template?.destinationId ?? "");
+  const [categoryId, setCategoryId] = useState(editing?.categoryId ?? template?.categoryId ?? "");
   const [isPaid, setIsPaid] = useState(editing?.isPaid ?? true);
   const [pickedMonth, setPickedMonth] = useState<string | null>(null);
   const [repeat, setRepeat] = useState(false);
@@ -60,9 +64,10 @@ export function EntryModal({ data, initialKind, preset, editing, onClose }: Prop
   const [count, setCount] = useState("2");
   const [period, setPeriod] = useState<"WEEKLY" | "MONTHLY" | "YEARLY">("MONTHLY");
   const [amountMode, setAmountMode] = useState<"TOTAL" | "EACH">("TOTAL");
-  const [tagIds, setTagIds] = useState<string[]>(editing?.tags.map((t) => t.id) ?? []);
-  const [notes, setNotes] = useState(editing?.notes ?? "");
-  const [ignored, setIgnored] = useState(editing?.isIgnored ?? false);
+  const [tagIds, setTagIds] = useState<string[]>(editing?.tags.map((t) => t.id) ?? template?.tagIds ?? []);
+  const [notes, setNotes] = useState(editing?.notes ?? template?.notes ?? "");
+  const [ignored, setIgnored] = useState(editing?.isIgnored ?? template?.isIgnored ?? false);
+  const [favorite, setIsFavorite] = useState(editing?.isFavorite ?? false);
   const [scope, setScope] = useState<"ONE" | "FORWARD" | "ALL">("ONE");
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
@@ -93,6 +98,21 @@ export function EntryModal({ data, initialKind, preset, editing, onClose }: Prop
     if ((next === "CARD") !== isCard) setAccountId("");
     setCategoryId("");
     setError("");
+  }
+
+  function applyFavorite(f: EntryFavorite) {
+    setKind(f.kind);
+    setAmount(formatMoney(f.amount));
+    setDescription(f.description);
+    setAccountId(data.accounts.some((a) => a.id === f.accountId) ? f.accountId : "");
+    setDestinationId(f.destinationId ?? "");
+    setCategoryId(data.categories.some((c) => c.id === f.categoryId) ? (f.categoryId ?? "") : "");
+    setTagIds(f.tagIds);
+    setNotes(f.notes ?? "");
+    setIgnored(f.isIgnored);
+    setPickedMonth(null);
+    setError("");
+    setMessage("");
   }
 
   function save(another: boolean) {
@@ -138,6 +158,11 @@ export function EntryModal({ data, initialKind, preset, editing, onClose }: Prop
               installments: split && !isTransfer ? { count: parcels, period, amountMode } : undefined,
             });
         if (!result.ok) return setError(result.error);
+        // O lançamento já está salvo: falha ao marcar o favorito não pode levar a salvar de novo.
+        if (favorite !== (editing?.isFavorite ?? false)) {
+          const id = editing ? editing.id : "id" in result ? result.id : "";
+          await setFavorite(id, favorite).catch(() => undefined);
+        }
         if (!another) return onClose();
         setAmount("");
         setDescription("");
@@ -147,6 +172,7 @@ export function EntryModal({ data, initialKind, preset, editing, onClose }: Prop
         setIsPaid(true);
         setIgnored(false);
         setTagIds([]);
+        setIsFavorite(false);
         setMessage("Lançamento salvo. Preencha o próximo.");
       } catch {
         setError("Não foi possível salvar. Tente novamente.");
@@ -180,6 +206,19 @@ export function EntryModal({ data, initialKind, preset, editing, onClose }: Prop
                 {k.label}
               </button>
             ))}
+          </div>
+        )}
+
+        {!editing && data.favorites.length > 0 && (
+          <div>
+            <span className={label}>Favoritos</span>
+            <div className="flex gap-2 overflow-x-auto pb-1" role="group" aria-label="Favoritos">
+              {data.favorites.map((f) => (
+                <button key={f.id} type="button" data-testid="tx-favorite-option" onClick={() => applyFavorite(f)} className={cn(chip(false), "shrink-0 max-w-48 truncate")}>
+                  {f.description} · R$ {formatMoney(f.amount)}
+                </button>
+              ))}
+            </div>
           </div>
         )}
 
@@ -297,6 +336,11 @@ export function EntryModal({ data, initialKind, preset, editing, onClose }: Prop
             )}
           </div>
         )}
+
+        <label className={check}>
+          <input type="checkbox" data-testid="tx-favorite" checked={favorite} onChange={(e) => setIsFavorite(e.target.checked)} />
+          Salvar como favorito
+        </label>
 
         <details open={Boolean(editing && (editing.notes || editing.tags.length || editing.isIgnored))}>
           <summary className="text-sm text-indigo-400 cursor-pointer" data-testid="tx-more">Mais detalhes</summary>

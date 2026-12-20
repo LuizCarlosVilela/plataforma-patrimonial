@@ -1,4 +1,7 @@
 import { Suspense } from "react";
+import { cookies } from "next/headers";
+import { GroupToggle } from "@/components/transactions/group-toggle";
+import { GROUP_COOKIE, groupByInvoice } from "@/lib/invoice-lines";
 import Link from "next/link";
 import { MonthPicker } from "@/components/dashboard/month-picker";
 import { monthRange, parseDay, parseMonth } from "@/lib/finance";
@@ -41,6 +44,7 @@ export default async function TransactionsPage({ searchParams }: { searchParams:
     to: one(sp.to),
   };
   const pageNum = parseInt(one(sp.page), 10);
+  const grouped = (await cookies()).get(GROUP_COOKIE)?.value === "1";
 
   // Sem datas escolhidas, o extrato mostra um mês (o atual por padrão) ou, a pedido, tudo.
   const customRange = Boolean(filters.from || filters.to);
@@ -86,10 +90,19 @@ export default async function TransactionsPage({ searchParams }: { searchParams:
       isPaid: filters.paid ? filters.paid === "1" : undefined,
       from: period.from || undefined,
       to: period.to || undefined,
-      page: Number.isFinite(pageNum) ? pageNum : 1,
-      pageSize: 20,
+      // Agrupado, a paginação é por linha: cada fatura precisa vir inteira.
+      page: grouped || !Number.isFinite(pageNum) ? 1 : pageNum,
+      pageSize: grouped ? 10_000 : 20,
     }),
   ]);
+
+  let { items, page, totalPages } = result;
+  if (grouped) {
+    const lines = groupByInvoice(result.items);
+    totalPages = Math.max(1, Math.ceil(lines.length / 20));
+    page = Math.min(pageNum > 0 ? pageNum : 1, totalPages);
+    items = lines.slice((page - 1) * 20, page * 20).flatMap((line) => (line.kind === "tx" ? [line.tx] : line.items));
+  }
 
   const hasFilters = Object.values(filters).some(Boolean);
 
@@ -138,6 +151,8 @@ export default async function TransactionsPage({ searchParams }: { searchParams:
         </details>
       )}
 
+      <GroupToggle grouped={grouped} />
+
       {result.total === 0 ? (
         <div
           className="bg-slate-900/70 border border-slate-800 rounded-xl p-8 text-center"
@@ -154,12 +169,12 @@ export default async function TransactionsPage({ searchParams }: { searchParams:
           </p>
         </div>
       ) : (
-        <TransactionList items={result.items} />
+        <TransactionList items={items} grouped={grouped} />
       )}
 
       {result.total > 0 && (
         <Suspense fallback={null}>
-          <TransactionsPagination page={result.page} totalPages={result.totalPages} total={result.total} />
+          <TransactionsPagination page={page} totalPages={totalPages} total={result.total} />
         </Suspense>
       )}
     </>

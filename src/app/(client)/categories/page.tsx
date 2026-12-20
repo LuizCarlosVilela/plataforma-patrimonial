@@ -1,10 +1,11 @@
 import Link from "next/link";
-import { CategoryFields, CategoryRow, type CategoryItem } from "@/components/categories/category-row";
-import { ActionForm } from "@/components/forms/action-form";
+import { CategoryList } from "@/components/categories/category-list";
+import { CategoryFields, type CategoryItem } from "@/components/categories/category-row";
+import { CreateCategoryForm } from "@/components/categories/create-category-form";
+import { sortByOrder } from "@/lib/category";
 import { fieldClass } from "@/lib/form";
 import { getPrisma } from "@/lib/prisma";
 import { cn } from "@/lib/utils";
-import { createCategory } from "@/server/actions/categories";
 import { requireUser } from "@/server/auth/session";
 
 const TABS = [
@@ -17,11 +18,14 @@ export default async function CategoriesPage({ searchParams }: { searchParams: P
   const user = await requireUser();
   const requested = (await searchParams).tab;
   const tab = TABS.some((t) => t.id === requested) ? requested! : "expense";
-  const rows = await getPrisma().category.findMany({
-    where: { OR: [{ userId: null }, { userId: user.id }] },
-    orderBy: { name: "asc" },
-  });
-  const all: CategoryItem[] = rows.map((c) => ({
+  const [rows, profile] = await Promise.all([
+    getPrisma().category.findMany({
+      where: { OR: [{ userId: null }, { userId: user.id }] },
+      orderBy: { name: "asc" },
+    }),
+    getPrisma().user.findUniqueOrThrow({ where: { id: user.id }, select: { categoryOrder: true } }),
+  ]);
+  const all: CategoryItem[] = sortByOrder(rows, profile.categoryOrder).map((c) => ({
     id: c.id,
     name: c.name,
     color: c.color,
@@ -34,8 +38,6 @@ export default async function CategoriesPage({ searchParams }: { searchParams: P
   const visible = all.filter((c) =>
     tab === "archived" ? c.archived : !c.archived && c.kind !== (tab === "income" ? "EXPENSE" : "INCOME"),
   );
-  // Subcategoria cuja principal não aparece na aba vira linha própria.
-  const roots = visible.filter((c) => !c.parentId || !visible.some((p) => p.id === c.parentId));
   const parents = all.filter((c) => !c.parentId && !c.archived);
   const kind = tab === "income" ? "INCOME" : "EXPENSE";
 
@@ -51,7 +53,7 @@ export default async function CategoriesPage({ searchParams }: { searchParams: P
       </nav>
 
       {tab !== "archived" && (
-        <ActionForm key={tab} action={createCategory} resetOnSuccess submitLabel="Criar categoria" testId="category-form">
+        <CreateCategoryForm key={tab}>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
             <input name="name" aria-label="Nome da categoria" placeholder="Nome" required maxLength={50} className={fieldClass} />
             <select name="parentId" aria-label="Categoria principal" className={fieldClass}>
@@ -62,18 +64,10 @@ export default async function CategoriesPage({ searchParams }: { searchParams: P
             </select>
           </div>
           <CategoryFields kind={kind} />
-        </ActionForm>
+        </CreateCategoryForm>
       )}
 
-      {roots.length === 0 && <p className="text-sm text-slate-400">Nenhuma categoria aqui.</p>}
-      {roots.map((root) => (
-        <div key={root.id} className="bg-slate-900/70 border border-slate-800 rounded-xl p-3">
-          <CategoryRow category={root} />
-          {visible.filter((c) => c.parentId === root.id).map((c) => (
-            <CategoryRow key={c.id} category={c} />
-          ))}
-        </div>
-      ))}
+      <CategoryList key={tab} items={visible} />
     </div>
   );
 }

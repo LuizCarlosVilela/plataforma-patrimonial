@@ -59,6 +59,10 @@ model User {
   advisorConsentAt DateTime? @map("advisor_consent_at")
   companyName      String?   @map("company_name")
   cnpj             String?
+  /**
+   * Ordem das categorias escolhida pelo usuário (ids); as demais vêm depois, em ordem alfabética.
+   */
+  categoryOrder    String[]  @default([]) @map("category_order")
   advisor          User?     @relation("AdvisorClients", fields: [advisorId], references: [id], onDelete: SetNull)
   clients          User[]    @relation("AdvisorClients")
 
@@ -200,6 +204,10 @@ model Transaction {
    * Fora dos totais, relatórios e orçamentos; continua afetando o saldo.
    */
   isIgnored    Boolean @default(false) @map("is_ignored")
+  /**
+   * Modelo para lançar de novo (favoritos).
+   */
+  isFavorite   Boolean @default(false) @map("is_favorite")
 
   /**
    * Parcelas de uma mesma compra compartilham o grupo (ex.: 4 de 10).

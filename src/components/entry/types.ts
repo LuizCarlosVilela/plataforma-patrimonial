@@ -23,6 +23,21 @@ export interface EntryData {
   accounts: EntryAccount[];
   categories: EntryCategory[];
   tags: EntryTag[];
+  favorites: EntryFavorite[];
+}
+
+export interface EntryFavorite {
+  id: string;
+  kind: EntryKind;
+  description: string;
+  amount: number;
+  accountId: string;
+  accountName: string;
+  destinationId: string | null;
+  categoryId: string | null;
+  tagIds: string[];
+  notes: string | null;
+  isIgnored: boolean;
 }
 
 export type EntryKind = "EXPENSE" | "INCOME" | "CARD" | "TRANSFER";
@@ -30,4 +45,6 @@ export type EntryKind = "EXPENSE" | "INCOME" | "CARD" | "TRANSFER";
 export interface EntryPreset {
   accountId?: string;
   invoiceMonth?: string;
+  /** Favorito que preenche o formulário. */
+  favorite?: EntryFavorite;
 }

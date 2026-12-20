@@ -1,5 +1,7 @@
 import Link from "next/link";
 import { MonthPicker } from "@/components/dashboard/month-picker";
+import { EditEntryButton } from "@/components/entry/edit-entry-button";
+import { getTransactions } from "@/server/queries/transactions";
 import { monthRange, parseMonth, today } from "@/lib/finance";
 import { cn, formatBRL } from "@/lib/utils";
 import { requireUser } from "@/server/auth/session";
@@ -20,6 +22,12 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
   const selected = sp.day?.startsWith(`${month}-`) ? sp.day : month === todayIso.slice(0, 7) ? todayIso : "";
   const current = byDate.get(selected);
   const pending = onlyPending ? "&pending=1" : "";
+  // Os mesmos lançamentos do dia, com os dados que o formulário de edição precisa.
+  const editable = new Map(
+    current
+      ? (await getTransactions({ userId: user.id, from: selected, to: selected, pageSize: 1000 })).items.filter((t) => !t.isPredicted).map((t) => [t.id, t])
+      : [],
+  );
 
   return (
     <div className="space-y-4">
@@ -73,13 +81,14 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
             <p className="text-xs text-slate-400">Receitas {formatBRL(current.income)} · Despesas {formatBRL(current.expense)}</p>
             {current.items.map((t) => (
               <div key={t.id} className={cn("flex items-center justify-between gap-2 bg-slate-900/70 border border-slate-800 rounded-xl p-3 text-sm", t.isIgnored && "opacity-70")}>
-                <div className="min-w-0">
+                <div className="min-w-0 flex-1">
                   <p className="text-white truncate">{t.description}</p>
                   <p className="text-xs text-slate-400 truncate">{t.accountName} · {t.isPredicted ? "prevista" : t.isPaid ? "paga" : "pendente"}{t.isIgnored ? " · ignorada" : ""}</p>
                 </div>
                 <span className={t.type === "INCOME" ? "text-emerald-400" : t.type === "EXPENSE" ? "text-rose-400" : "text-slate-300"}>
                   {formatBRL(t.amount)}
                 </span>
+                {editable.has(t.id) && <EditEntryButton tx={editable.get(t.id)!} />}
               </div>
             ))}
           </>

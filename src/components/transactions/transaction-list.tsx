@@ -1,9 +1,11 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { ArrowDownRight, ArrowLeftRight, ArrowUpRight, Check, Clock, Pencil, Trash2 } from "lucide-react";
+import Link from "next/link";
+import { ArrowDownRight, ArrowLeftRight, ArrowUpRight, Check, ChevronDown, Clock, CreditCard, Pencil, Trash2 } from "lucide-react";
 import { useEntry } from "@/components/entry/entry-provider";
 import { monthLabel } from "@/lib/finance";
+import { groupByInvoice, type StatementLine } from "@/lib/invoice-lines";
 import { cn, formatBRL } from "@/lib/utils";
 import { bulkDeleteTransactions, removeTransactionScoped, setTransactionsPaid } from "@/server/actions/transactions";
 import type { TransactionItem } from "@/server/queries/transactions";
@@ -69,6 +71,7 @@ export function TransactionRow({
             {tx.category ? ` • ${tx.category.name}` : ""}
             {tx.recurringRuleId ? " • fixa" : ""}
             {tx.isIgnored ? " • ignorada" : ""}
+            {tx.isFavorite ? " • favorito" : ""}
           </p>
           {tx.tags.length > 0 && (
             <p className="flex flex-wrap gap-1 mt-1">
@@ -136,23 +139,29 @@ export function TransactionRow({
   );
 }
 
-export function TransactionList({ items }: { items: TransactionItem[] }) {
+export function TransactionList({ items, grouped = false }: { items: TransactionItem[]; grouped?: boolean }) {
+  const [open, setOpen] = useState<string[]>([]);
   const [selection, setSelection] = useState<string[]>([]);
   const [confirming, setConfirming] = useState(false);
   const [message, setMessage] = useState("");
   const [pending, startTransition] = useTransition();
   // Só vale o que ainda está na página; previstos não podem ser alterados.
-  const selectable = items.filter((t) => !t.isPredicted);
+  const lines: StatementLine<TransactionItem>[] = grouped
+    ? groupByInvoice(items)
+    : items.map((tx) => ({ kind: "tx", key: tx.id, date: tx.date, tx }));
+  // Compra escondida numa fatura fechada não é selecionada nem excluída em lote.
+  const visible = lines.flatMap((line) => (line.kind === "tx" ? [line.tx] : open.includes(line.key) ? line.items : []));
+  const selectable = visible.filter((t) => !t.isPredicted);
   const selected = selection.filter((id) => selectable.some((t) => t.id === id));
 
-  const groups = new Map<string, TransactionItem[]>();
-  for (const tx of items) {
-    const day = new Date(tx.date).toLocaleDateString("pt-BR", { weekday: "long", day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
+  const groups = new Map<string, StatementLine<TransactionItem>[]>();
+  for (const line of lines) {
+    const day = new Date(line.date).toLocaleDateString("pt-BR", { weekday: "long", day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
     // Só a primeira letra maiúscula ("Sexta-feira, 25 de dezembro de 2026").
     const key = day.charAt(0).toUpperCase() + day.slice(1);
     const list = groups.get(key);
-    if (list) list.push(tx);
-    else groups.set(key, [tx]);
+    if (list) list.push(line);
+    else groups.set(key, [line]);
   }
 
   function bulk(work: () => Promise<{ ok: false; error: string } | { ok: true; count: number; skippedCard?: number }>, verb: string) {
@@ -194,8 +203,8 @@ export function TransactionList({ items }: { items: TransactionItem[] }) {
       </div>
       {message && <p role="status" className="text-sm text-slate-300">{message}</p>}
 
-      {Array.from(groups.entries()).map(([date, txs]) => {
-        const dayTotal = txs.reduce((sum, tx) => sum + signed(tx), 0);
+      {Array.from(groups.entries()).map(([date, dayLines]) => {
+        const dayTotal = dayLines.flatMap((l) => (l.kind === "tx" ? [l.tx] : l.items)).reduce((sum, tx) => sum + signed(tx), 0);
         return (
           <div key={date} className="space-y-2">
             <div className="flex items-center justify-between gap-2">
@@ -205,14 +214,48 @@ export function TransactionList({ items }: { items: TransactionItem[] }) {
                 {formatBRL(dayTotal)}
               </span>
             </div>
-            {txs.map((tx) => (
-              <TransactionRow
-                key={tx.id}
-                tx={tx}
-                selected={selected.includes(tx.id)}
-                onSelect={(checked) => setSelection(checked ? [...selected, tx.id] : selected.filter((id) => id !== tx.id))}
-              />
-            ))}
+            {dayLines.map((line) => {
+              const row = (tx: TransactionItem) => (
+                <TransactionRow
+                  key={tx.id}
+                  tx={tx}
+                  selected={selected.includes(tx.id)}
+                  onSelect={(checked) => setSelection(checked ? [...selected, tx.id] : selected.filter((id) => id !== tx.id))}
+                />
+              );
+              if (line.kind === "tx") return row(line.tx);
+              const expanded = open.includes(line.key);
+              return (
+                <div key={line.key} data-testid="tx-invoice-group" className="space-y-2">
+                  <div className="flex items-center gap-2 bg-slate-900/70 border border-slate-800 rounded-xl p-3">
+                    <button
+                      type="button"
+                      aria-expanded={expanded}
+                      onClick={() => setOpen(expanded ? open.filter((k) => k !== line.key) : [...open, line.key])}
+                      className="flex items-center gap-2 sm:gap-3 min-w-0 flex-1 text-left"
+                    >
+                      <CreditCard className="w-4 h-4 shrink-0 text-indigo-400" />
+                      <span className="min-w-0 flex-1">
+                        <span className="block text-sm font-medium text-white truncate">Fatura {line.cardName}</span>
+                        <span className="block text-xs text-slate-400 truncate">
+                          {line.month ? `${monthLabel(line.month)} · ` : ""}
+                          {line.items.length} {line.items.length === 1 ? "lançamento" : "lançamentos"}
+                        </span>
+                      </span>
+                      <span className={cn("text-sm font-semibold shrink-0", line.total < 0 ? "text-emerald-400" : "text-rose-400")}>
+                        {line.total < 0 ? "+" : "-"}
+                        {formatBRL(Math.abs(line.total))}
+                      </span>
+                      <ChevronDown className={cn("w-4 h-4 shrink-0 text-slate-400", expanded && "rotate-180")} />
+                    </button>
+                    <Link href={`/cards/${line.cardId}${line.month ? `?month=${line.month}` : ""}`} className="shrink-0 text-xs text-indigo-400 hover:underline">
+                      Ver
+                    </Link>
+                  </div>
+                  {expanded && <div className="space-y-2 pl-3 border-l border-slate-800">{line.items.map(row)}</div>}
+                </div>
+              );
+            })}
           </div>
         );
       })}

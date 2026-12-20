@@ -11,11 +11,38 @@ export interface ReportTx extends FlowTx {
   isPredicted?: boolean;
 }
 
+export interface FlowFilter {
+  accountId?: string;
+  /** Inclui as subcategorias. */
+  categoryId?: string;
+  tagId?: string;
+  isPaid?: boolean;
+}
+
 /** Lançamentos do período mais as fixas previstas; `predicted: false` para períodos sem fim. */
-export async function getFlow(userId: string, range: { gte: Date; lt: Date }, { predicted = true } = {}): Promise<ReportTx[]> {
-  const upcoming = predicted ? (await getPredicted(userId, range)).filter((p) => !p.isIgnored) : [];
+export async function getFlow(
+  userId: string,
+  range: { gte: Date; lt: Date },
+  { predicted = true, accountId, categoryId, tagId, isPaid }: { predicted?: boolean } & FlowFilter = {},
+): Promise<ReportTx[]> {
+  // Previstos são sempre pendentes.
+  const upcoming = (predicted && isPaid !== true ? await getPredicted(userId, range) : []).filter(
+    (p) =>
+      !p.isIgnored &&
+      (!accountId || p.account.id === accountId) &&
+      (!categoryId || p.category?.id === categoryId || p.category?.parentId === categoryId) &&
+      (!tagId || p.tagIds.includes(tagId)),
+  );
   const rows = await getPrisma().transaction.findMany({
-    where: { account: { userId }, date: range, isIgnored: false },
+    where: {
+      account: { userId },
+      date: range,
+      isIgnored: false,
+      ...(accountId ? { accountId } : {}),
+      ...(categoryId ? { category: { OR: [{ id: categoryId }, { parentId: categoryId }] } } : {}),
+      ...(tagId ? { tags: { some: { tagId } } } : {}),
+      ...(isPaid === undefined ? {} : { isPaid }),
+    },
     include: {
       account: { select: { name: true, type: true } },
       category: { select: { id: true, name: true, parent: { select: { id: true, name: true } } } },
