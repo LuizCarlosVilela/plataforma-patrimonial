@@ -71,7 +71,8 @@ test('botão + lança pendente, transferência e parcelas; paga, edita e exclui 
   const status = page.getByTestId('tx-filter-status');
   // Repete o toque até a tela estar interativa.
   await expect(async () => {
-    if (!(await status.isVisible())) await more.click();
+    // o botão só existe no celular; sem limite de tempo, o clique travaria no computador
+    if (!(await status.isVisible()) && (await more.isVisible())) await more.click({ timeout: 1000 });
     await expect(status).toBeVisible({ timeout: 1000 });
   }).toPass();
   await page.getByTestId('tx-filter-status').selectOption('0');
