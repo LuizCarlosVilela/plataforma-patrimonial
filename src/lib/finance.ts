@@ -6,6 +6,8 @@ export interface FlowTx {
   date: Date;
   accountType: string;
   categoryId: string | null;
+  /** Lançamento marcado como ignorado: fora de todos os totais. */
+  isIgnored?: boolean;
   /** Categoria raiz (a própria, quando não é subcategoria). */
   rootCategoryId: string | null;
   rootCategoryName: string | null;
@@ -22,7 +24,7 @@ export type Flow = "income" | "expense" | "investment" | null;
 
 /** Transferências e pagamentos/estornos em cartão não contam como entrada nem gasto. */
 export function classify(tx: FlowTx): Flow {
-  if (tx.type === "TRANSFER") return null;
+  if (tx.isIgnored || tx.type === "TRANSFER") return null;
   if (tx.type === "INCOME") return tx.accountType === "CREDIT_CARD" ? null : "income";
   const root = tx.rootCategoryId;
   return root && INVESTMENT_CATEGORY_IDS.includes(root) ? "investment" : "expense";

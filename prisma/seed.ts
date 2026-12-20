@@ -1,6 +1,6 @@
 import { randomBytes, scrypt } from "node:crypto";
 import { PrismaPg } from "@prisma/adapter-pg";
-import { PrismaClient, AccountType, UserRole, PlanTier, GoalStatus, TransactionType } from "@prisma/client";
+import { PrismaClient, AccountType, CategoryKind, UserRole, PlanTier, GoalStatus, TransactionType } from "@prisma/client";
 
 const prisma = new PrismaClient({
   adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL }),
@@ -22,21 +22,22 @@ async function main() {
 
   // 1. Criar Categorias Padrão
   const defaultCategories = [
-    { id: "cat-alimentacao", name: "Alimentação", icon: "Utensils", color: "#F97316" },
-    { id: "cat-moradia", name: "Moradia", icon: "Home", color: "#3B82F6" },
-    { id: "cat-transporte", name: "Transporte", icon: "Car", color: "#EAB308" },
-    { id: "cat-saude", name: "Saúde", icon: "HeartPulse", color: "#EF4444" },
-    { id: "cat-lazer", name: "Lazer & Cultura", icon: "Gamepad2", color: "#8B5CF6" },
-    { id: "cat-renda", name: "Salário & Renda", icon: "Wallet", color: "#10B981" },
-    { id: "cat-investimentos", name: "Investimentos", icon: "TrendingUp", color: "#06B6D4" },
+    { id: "cat-alimentacao", name: "Alimentação", icon: "Utensils", color: "#F97316", kind: CategoryKind.EXPENSE },
+    { id: "cat-moradia", name: "Moradia", icon: "Home", color: "#3B82F6", kind: CategoryKind.EXPENSE },
+    { id: "cat-transporte", name: "Transporte", icon: "Car", color: "#EAB308", kind: CategoryKind.EXPENSE },
+    { id: "cat-saude", name: "Saúde", icon: "HeartPulse", color: "#EF4444", kind: CategoryKind.EXPENSE },
+    { id: "cat-lazer", name: "Lazer & Cultura", icon: "Gamepad2", color: "#8B5CF6", kind: CategoryKind.EXPENSE },
+    { id: "cat-renda", name: "Salário & Renda", icon: "Wallet", color: "#10B981", kind: CategoryKind.INCOME },
+    { id: "cat-investimentos", name: "Investimentos", icon: "TrendingUp", color: "#06B6D4", kind: null },
   ];
 
   for (const cat of defaultCategories) {
     await prisma.category.upsert({
       where: { id: cat.id },
-      update: {},
+      update: { kind: cat.kind },
       create: {
         id: cat.id,
+        kind: cat.kind,
         name: cat.name,
         icon: cat.icon,
         color: cat.color,
