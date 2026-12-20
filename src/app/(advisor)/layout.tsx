@@ -1,9 +1,12 @@
 import { ReactNode } from "react";
+import { redirect } from "next/navigation";
 import { TopHeader } from "@/components/layout/top-header";
 import { requireUser } from "@/server/auth/session";
 
 export default async function AdvisorLayout({ children }: { children: ReactNode }) {
   const user = await requireUser();
+  // o papel vem do banco: vale mesmo que a sessão seja anterior a uma mudança
+  if (user.role === "CLIENT") redirect("/dashboard");
 
   return (
     <div className="min-h-screen bg-slate-950 flex flex-col">

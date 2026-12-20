@@ -20,7 +20,7 @@ export default async function PlanningPage({ searchParams }: { searchParams: Pro
 
   const rows = [
     { key: "incomeTarget", label: "Entradas", target: Number(plan?.incomeTarget ?? 0), value: done.income, bar: "bg-emerald-500" },
-    { key: "expenseTarget", label: "Gastos", target: Number(plan?.expenseTarget ?? 0), value: done.expense, bar: "bg-rose-500" },
+    { key: "expenseTarget", label: "Gastos (sem investimentos)", target: Number(plan?.expenseTarget ?? 0), value: done.expense, bar: "bg-rose-500" },
     { key: "investmentTarget", label: "Investimentos", target: Number(plan?.investmentTarget ?? 0), value: done.investment, bar: "bg-sky-500" },
   ];
 

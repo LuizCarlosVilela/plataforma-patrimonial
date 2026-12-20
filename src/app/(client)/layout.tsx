@@ -2,11 +2,15 @@ import { Sidebar } from "@/components/layout/sidebar";
 import { TopHeader } from "@/components/layout/top-header";
 import { MobileBottomNav } from "@/components/layout/mobile-bottom-nav";
 import { requireUser } from "@/server/auth/session";
+import { EntryProvider } from "@/components/entry/entry-provider";
+import { getEntryData } from "@/server/queries/entry";
 
 export default async function ClientLayout({ children }: { children: React.ReactNode }) {
   const user = await requireUser();
+  const entry = await getEntryData(user.id);
 
   return (
+    <EntryProvider data={entry}>
     <div className="flex h-dvh overflow-hidden bg-slate-950">
       <Sidebar />
       <div className="flex flex-col flex-1 overflow-hidden">
@@ -17,5 +21,6 @@ export default async function ClientLayout({ children }: { children: React.React
         <MobileBottomNav role={user.role} />
       </div>
     </div>
+    </EntryProvider>
   );
 }

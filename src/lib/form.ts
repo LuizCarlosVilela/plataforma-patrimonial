@@ -28,3 +28,16 @@ export function isValidCpf(value: string): boolean {
   };
   return check(9) && check(10);
 }
+
+/** Valida os dígitos de um CNPJ numérico ou alfanumérico (cada caractere vale ASCII − 48). */
+export function isValidCnpj(value: string): boolean {
+  const c = value.toUpperCase().replace(/[.\/-]/g, "");
+  if (!/^[0-9A-Z]{12}\d{2}$/.test(c) || /^(.)\1{13}$/.test(c)) return false;
+  const digit = (length: number) => {
+    let sum = 0;
+    for (let i = 0; i < length; i += 1) sum += (c.charCodeAt(i) - 48) * (((length - 1 - i) % 8) + 2);
+    const rest = sum % 11;
+    return rest < 2 ? 0 : 11 - rest;
+  };
+  return digit(12) === Number(c[12]) && digit(13) === Number(c[13]);
+}

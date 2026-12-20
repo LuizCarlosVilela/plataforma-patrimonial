@@ -1,7 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { SESSION_COOKIE, verifyToken } from "@/server/auth/token";
 
-const CLIENT_PREFIXES = ["/dashboard", "/accounts", "/transactions", "/goals", "/concierge", "/wealth", "/planning", "/reports", "/categories", "/profile", "/more"];
+const CLIENT_PREFIXES = ["/dashboard", "/accounts", "/transactions", "/goals", "/concierge", "/wealth", "/planning", "/reports", "/categories", "/profile", "/more", "/cards", "/budgets", "/tags", "/calendar", "/performance", "/import"];
 
 function matchesPrefix(pathname: string, prefix: string): boolean {
   return pathname === prefix || pathname.startsWith(`${prefix}/`);
@@ -58,6 +58,12 @@ export const config = {
     "/categories/:path*",
     "/profile/:path*",
     "/more/:path*",
+    "/cards/:path*",
+    "/budgets/:path*",
+    "/tags/:path*",
+    "/calendar/:path*",
+    "/performance/:path*",
+    "/import/:path*",
     "/api/advisor/:path*",
   ],
 };

@@ -1,18 +1,23 @@
 import { Suspense } from "react";
+import { cookies } from "next/headers";
+import { GroupToggle } from "@/components/transactions/group-toggle";
+import { GROUP_COOKIE, groupByInvoice } from "@/lib/invoice-lines";
 import Link from "next/link";
 import { MonthPicker } from "@/components/dashboard/month-picker";
-import { monthRange, parseMonth } from "@/lib/finance";
-import { ArrowUpRight, ArrowDownRight, ArrowLeftRight } from "lucide-react";
+import { monthRange, parseDay, parseMonth } from "@/lib/finance";
+import { ArrowUpRight } from "lucide-react";
 import { getPrisma } from "@/lib/prisma";
 import { formatBRL } from "@/lib/utils";
 import { requireUser } from "@/server/auth/session";
-import { getTransactions, type TransactionTypeFilter, type TransactionItem } from "@/server/queries/transactions";
+import { getTransactions, type TransactionTypeFilter } from "@/server/queries/transactions";
 import { TransactionsToolbar } from "@/components/transactions/transactions-toolbar";
 import { TransactionsPagination } from "@/components/transactions/transactions-pagination";
 import { DeleteButton } from "@/components/forms/action-form";
 import { applyDueRecurring } from "@/server/recurring";
 import { deleteRecurring } from "@/server/actions/recurring";
-import { removeTransaction } from "@/server/actions/transaction-delete";
+import { TransactionList } from "@/components/transactions/transaction-list";
+import { MonthSummaryCards } from "@/components/transactions/month-summary";
+import { getMonthSummary, getPeriodSummary } from "@/server/queries/home";
 
 type SearchParams = Record<string, string | string[] | undefined>;
 
@@ -21,11 +26,6 @@ function one(v: string | string[] | undefined): string {
 }
 
 const TYPES: readonly string[] = ["INCOME", "EXPENSE", "TRANSFER"];
-
-function signed(tx: TransactionItem): number {
-  if (tx.type === "TRANSFER") return 0;
-  return tx.type === "INCOME" ? tx.amount : -tx.amount;
-}
 
 export default async function TransactionsPage({ searchParams }: { searchParams: Promise<SearchParams> }) {
   const user = await requireUser();
@@ -37,10 +37,14 @@ export default async function TransactionsPage({ searchParams }: { searchParams:
     type: type ?? "",
     accountId: one(sp.accountId),
     q: one(sp.q),
+    categoryId: one(sp.categoryId),
+    tagId: one(sp.tagId),
+    paid: one(sp.paid) === "1" || one(sp.paid) === "0" ? one(sp.paid) : "",
     from: one(sp.from),
     to: one(sp.to),
   };
   const pageNum = parseInt(one(sp.page), 10);
+  const grouped = (await cookies()).get(GROUP_COOKIE)?.value === "1";
 
   // Sem datas escolhidas, o extrato mostra um mês (o atual por padrão) ou, a pedido, tudo.
   const customRange = Boolean(filters.from || filters.to);
@@ -52,7 +56,7 @@ export default async function TransactionsPage({ searchParams }: { searchParams:
     : allPeriods
       ? {}
       : { from: range.gte.toISOString().slice(0, 10), to: new Date(range.lt.getTime() - 1).toISOString().slice(0, 10) };
-  const kept = { type: filters.type, accountId: filters.accountId, q: filters.q };
+  const kept = { type: filters.type, accountId: filters.accountId, q: filters.q, categoryId: filters.categoryId, tagId: filters.tagId, paid: filters.paid };
   const allQuery = new URLSearchParams(Object.entries({ ...kept, month: "all" }).filter(([, v]) => v));
 
   const prisma = getPrisma();
@@ -61,50 +65,56 @@ export default async function TransactionsPage({ searchParams }: { searchParams:
     where: { account: { userId: user.id } },
     orderBy: { nextDate: "asc" },
   });
-  const [accounts, categories, result] = await Promise.all([
-    prisma.account.findMany({
-      where: { userId: user.id },
-      select: { id: true, name: true, type: true, color: true, icon: true },
-      orderBy: { name: "asc" },
-    }),
-    prisma.category.findMany({
-      where: { OR: [{ userId: null }, { userId: user.id }] },
-      select: { id: true, name: true, icon: true, color: true },
-      orderBy: { name: "asc" },
-    }),
+  const wholePeriod = customRange || allPeriods;
+  const dayLabel = (value: string) => parseDay(value)?.toLocaleDateString("pt-BR", { timeZone: "UTC" });
+  const [fromLabel, toLabel] = [dayLabel(filters.from), dayLabel(filters.to)];
+  const periodLabel = !wholePeriod
+    ? undefined
+    : fromLabel && toLabel
+      ? `de ${fromLabel} até ${toLabel}`
+      : fromLabel
+        ? `a partir de ${fromLabel}`
+        : toLabel
+          ? `até ${toLabel}`
+          : "de todos os períodos";
+  const [accountsCount, summary, result] = await Promise.all([
+    prisma.account.count({ where: { userId: user.id, archivedAt: null } }),
+    wholePeriod ? getPeriodSummary(user.id, period) : getMonthSummary(user.id, month),
     getTransactions({
       userId: user.id,
       type,
       accountId: filters.accountId || undefined,
       q: filters.q || undefined,
+      categoryId: filters.categoryId || undefined,
+      tagId: filters.tagId || undefined,
+      isPaid: filters.paid ? filters.paid === "1" : undefined,
       from: period.from || undefined,
       to: period.to || undefined,
-      page: Number.isFinite(pageNum) ? pageNum : 1,
-      pageSize: 20,
+      // Agrupado, a paginação é por linha: cada fatura precisa vir inteira.
+      page: grouped || !Number.isFinite(pageNum) ? 1 : pageNum,
+      pageSize: grouped ? 10_000 : 20,
     }),
   ]);
 
-  const groups = new Map<string, TransactionItem[]>();
-  for (const tx of result.items) {
-    const key = new Date(tx.date).toLocaleDateString("pt-BR", {
-      weekday: "long",
-      day: "numeric",
-      month: "long",
-      year: "numeric",
-      timeZone: "UTC",
-    });
-    const list = groups.get(key);
-    if (list) list.push(tx);
-    else groups.set(key, [tx]);
+  let { items, page, totalPages } = result;
+  if (grouped) {
+    const lines = groupByInvoice(result.items);
+    totalPages = Math.max(1, Math.ceil(lines.length / 20));
+    page = Math.min(pageNum > 0 ? pageNum : 1, totalPages);
+    items = lines.slice((page - 1) * 20, page * 20).flatMap((line) => (line.kind === "tx" ? [line.tx] : line.items));
   }
 
-  const hasFilters = Boolean(filters.type || filters.accountId || filters.q || filters.from || filters.to);
+  const hasFilters = Object.values(filters).some(Boolean);
 
   return (
     <>
       <TransactionsToolbar
         month={allPeriods ? "all" : one(sp.month)}
-        openNew={sp.new === "INCOME" || sp.new === "EXPENSE" ? sp.new : undefined} filters={filters} accounts={accounts} categories={categories} />
+        openNew={sp.new === "INCOME" || sp.new === "EXPENSE" ? sp.new : undefined}
+        filters={filters}
+      />
+
+      <MonthSummaryCards summary={summary} period={periodLabel} />
 
       {!customRange && (
         <div className="mb-4">
@@ -127,7 +137,7 @@ export default async function TransactionsPage({ searchParams }: { searchParams:
       )}
 
       {recurring.length > 0 && (
-        <details className="bg-slate-900/70 border border-slate-800 rounded-xl p-3 mb-4" open>
+        <details className="bg-slate-900/70 border border-slate-800 rounded-xl p-3 mb-4">
           <summary className="text-sm text-slate-300 cursor-pointer">Recorrências mensais ({recurring.length})</summary>
           {recurring.map((r) => (
             <div key={r.id} data-testid="recurring-item" className="flex items-center justify-between gap-3 pt-2 text-sm">
@@ -141,6 +151,8 @@ export default async function TransactionsPage({ searchParams }: { searchParams:
         </details>
       )}
 
+      <GroupToggle grouped={grouped} />
+
       {result.total === 0 ? (
         <div
           className="bg-slate-900/70 border border-slate-800 rounded-xl p-8 text-center"
@@ -151,82 +163,18 @@ export default async function TransactionsPage({ searchParams }: { searchParams:
           <p className="text-slate-400 text-sm">
             {hasFilters
               ? "Ajuste os filtros para ver outros resultados."
-              : accounts.length === 0
+              : accountsCount === 0
                 ? "Cadastre uma conta e comece a registrar suas despesas e receitas."
                 : "Comece registrando suas despesas e receitas."}
           </p>
         </div>
       ) : (
-        <div className="space-y-6">
-          {Array.from(groups.entries()).map(([date, txs]) => {
-            const dayTotal = txs.reduce((sum, tx) => sum + signed(tx), 0);
-            return (
-              <div key={date} className="space-y-2">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-sm font-medium text-slate-300 capitalize">{date}</span>
-                  <span className={`text-sm font-semibold ${dayTotal >= 0 ? "text-emerald-400" : "text-rose-400"}`}>
-                    {dayTotal > 0 ? "+" : ""}
-                    {formatBRL(dayTotal)}
-                  </span>
-                </div>
-                <div className="space-y-1">
-                  {txs.map((tx) => (
-                    <div
-                      key={tx.id}
-                      data-testid="tx-row"
-                      className="flex items-center justify-between gap-3 bg-slate-900/70 border border-slate-800 rounded-xl p-3"
-                    >
-                      <div className="flex items-center gap-3 min-w-0">
-                        <div
-                          className={`w-10 h-10 shrink-0 rounded-xl flex items-center justify-center ${
-                            tx.type === "INCOME"
-                              ? "bg-emerald-500/20 text-emerald-400"
-                              : tx.type === "EXPENSE"
-                                ? "bg-rose-500/20 text-rose-500"
-                                : "bg-slate-500/20 text-slate-300"
-                          }`}
-                        >
-                          {tx.type === "INCOME" ? (
-                            <ArrowDownRight className="w-5 h-5" />
-                          ) : tx.type === "EXPENSE" ? (
-                            <ArrowUpRight className="w-5 h-5" />
-                          ) : (
-                            <ArrowLeftRight className="w-5 h-5" />
-                          )}
-                        </div>
-                        <div className="min-w-0">
-                          <p className="text-sm font-medium text-white truncate">{tx.description}</p>
-                          <p className="text-xs text-slate-400 truncate">
-                            {tx.account.name}
-                            {tx.category ? ` • ${tx.category.name}` : ""}
-                          </p>
-                        </div>
-                      </div>
-                      <span
-                        className={`ml-auto text-sm font-semibold shrink-0 ${
-                          tx.type === "INCOME"
-                            ? "text-emerald-400"
-                            : tx.type === "EXPENSE"
-                              ? "text-rose-400"
-                              : "text-slate-300"
-                        }`}
-                      >
-                        {tx.type === "INCOME" ? "+" : tx.type === "EXPENSE" ? "-" : ""}
-                        {formatBRL(tx.amount)}
-                      </span>
-                      <DeleteButton action={removeTransaction} id={tx.id} label={tx.description} />
-                    </div>
-                  ))}
-                </div>
-              </div>
-            );
-          })}
-        </div>
+        <TransactionList items={items} grouped={grouped} />
       )}
 
       {result.total > 0 && (
         <Suspense fallback={null}>
-          <TransactionsPagination page={result.page} totalPages={result.totalPages} total={result.total} />
+          <TransactionsPagination page={page} totalPages={totalPages} total={result.total} />
         </Suspense>
       )}
     </>

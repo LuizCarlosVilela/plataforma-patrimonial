@@ -1,5 +1,5 @@
 datasource db {
-  provider  = "postgresql"
+  provider = "postgresql"
 }
 
 generator client {
@@ -38,74 +38,108 @@ enum GoalStatus {
   PAUSED
 }
 
+enum CategoryKind {
+  INCOME
+  EXPENSE
+}
+
 model User {
-  id            String    @id @default(cuid())
-  email         String    @unique
-  name          String
-  avatarUrl     String?   @map("avatar_url")
-  passwordHash  String?   @map("password_hash")
-  role        UserRole  @default(CLIENT)
-  planTier      PlanTier  @default(FREE) @map("plan_tier")
+  id           String   @id @default(cuid())
+  email        String   @unique
+  name         String
+  avatarUrl    String?  @map("avatar_url")
+  passwordHash String?  @map("password_hash")
+  role         UserRole @default(CLIENT)
+  planTier     PlanTier @default(FREE) @map("plan_tier")
 
-  advisorId     String?   @map("advisor_id")
-  advisor       User?     @relation("AdvisorClients", fields: [advisorId], references: [id], onDelete: SetNull)
-  clients       User[]    @relation("AdvisorClients")
+  advisorId        String?   @map("advisor_id")
+  /**
+   * Quando o cliente autorizou o consultor.
+   */
+  advisorConsentAt DateTime? @map("advisor_consent_at")
+  companyName      String?   @map("company_name")
+  cnpj             String?
+  /**
+   * Ordem das categorias escolhida pelo usuário (ids); as demais vêm depois, em ordem alfabética.
+   */
+  categoryOrder    String[]  @default([]) @map("category_order")
+  advisor          User?     @relation("AdvisorClients", fields: [advisorId], references: [id], onDelete: SetNull)
+  clients          User[]    @relation("AdvisorClients")
 
-  accounts      Account[]
-  patrimonyItems PatrimonyItem[]
-  monthlyPlan   MonthlyPlan?
+  accounts          Account[]
+  patrimonyItems    PatrimonyItem[]
+  monthlyPlan       MonthlyPlan?
   // Dados cadastrais opcionais (LGPD: coletados apenas se o usuário preencher)
-  cpf           String?
-  phone         String?
-  birthDate     DateTime? @map("birth_date") @db.Date
-  occupation    String?
-  maritalStatus String?   @map("marital_status")
-  categories    Category[]
-  goals         Goal[]
-  auditLogs     AdvisorAuditLog[]
+  cpf               String?
+  phone             String?
+  birthDate         DateTime?          @map("birth_date") @db.Date
+  occupation        String?
+  maritalStatus     String?            @map("marital_status")
+  categories        Category[]
+  goals             Goal[]
+  auditLogs         AdvisorAuditLog[]
   chatConversations ChatConversation[]
+  budgets           Budget[]
+  tags              Tag[]
 
-  createdAt     DateTime  @default(now()) @map("created_at")
-  updatedAt     DateTime  @updatedAt @map("updated_at")
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
 
   @@index([advisorId])
   @@map("users")
 }
 
 model Account {
-  id                String       @id @default(cuid())
-  userId            String       @map("user_id")
-  user              User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  id     String @id @default(cuid())
+  userId String @map("user_id")
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
 
-  name              String
-  type              AccountType
-  initialBalance    Decimal      @default(0.00) @db.Decimal(15, 2) @map("initial_balance")
-  currentBalance    Decimal      @default(0.00) @db.Decimal(15, 2) @map("current_balance")
-  currency          String       @default("BRL")
-  color             String?
-  icon              String?
+  name           String
+  type           AccountType
+  initialBalance Decimal     @default(0.00) @map("initial_balance") @db.Decimal(15, 2)
+  currentBalance Decimal     @default(0.00) @map("current_balance") @db.Decimal(15, 2)
+  currency       String      @default("BRL")
+  /**
+   * Separação patrimonial: conta da empresa (PJ) ou pessoal.
+   */
+  isBusiness     Boolean     @default(false) @map("is_business")
+  color          String?
+  icon           String?
 
   // Campos usados apenas quando type = CREDIT_CARD
-  creditLimit       Decimal?     @db.Decimal(15, 2) @map("credit_limit")
-  closingDay        Int?         @map("closing_day")
-  dueDay            Int?         @map("due_day")
-  brand             String?
-  bankName          String?      @map("bank_name")
-  lastFourDigits    String?      @map("last_four_digits")
-  paymentAccountId  String?      @map("payment_account_id")
-  paymentAccount    Account?     @relation("CardPaymentAccount", fields: [paymentAccountId], references: [id], onDelete: SetNull)
-  paidCards         Account[]    @relation("CardPaymentAccount")
+  creditLimit      Decimal?  @map("credit_limit") @db.Decimal(15, 2)
+  closingDay       Int?      @map("closing_day")
+  dueDay           Int?      @map("due_day")
+  brand            String?
+  bankName         String?   @map("bank_name")
+  lastFourDigits   String?   @map("last_four_digits")
+  paymentAccountId String?   @map("payment_account_id")
+  paymentAccount   Account?  @relation("CardPaymentAccount", fields: [paymentAccountId], references: [id], onDelete: SetNull)
+  paidCards        Account[] @relation("CardPaymentAccount")
 
-  isManual          Boolean      @default(true) @map("is_manual")
-  openFinanceItemId String?      @map("open_finance_item_id")
-  lastSyncedAt      DateTime?    @map("last_synced_at")
+  isManual          Boolean   @default(true) @map("is_manual")
+  openFinanceItemId String?   @map("open_finance_item_id")
+  lastSyncedAt      DateTime? @map("last_synced_at")
+  /**
+   * Conta ou cartão arquivado: some das listas e seletores; o histórico é mantido.
+   */
+  archivedAt        DateTime? @map("archived_at")
 
-  transactions      Transaction[]
-  goals             Goal[]
-  recurringRules    RecurringRule[]
+  transactions    Transaction[]
+  transfersIn     Transaction[]   @relation("TransferDestination")
+  goals           Goal[]
+  recurringRules  RecurringRule[]
+  /**
+   * Pagamentos das faturas deste cartão.
+   */
+  invoicePayments InvoicePayment[] @relation("InvoicePaymentCard")
+  /**
+   * Faturas pagas com o dinheiro desta conta.
+   */
+  paidInvoices    InvoicePayment[] @relation("InvoicePaymentSource")
 
-  createdAt         DateTime     @default(now()) @map("created_at")
-  updatedAt         DateTime     @updatedAt @map("updated_at")
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
 
   @@index([userId])
   @@index([paymentAccountId])
@@ -113,68 +147,116 @@ model Account {
 }
 
 model Category {
-  id            String        @id @default(cuid())
-  userId        String?       @map("user_id")
-  user          User?         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  id     String  @id @default(cuid())
+  userId String? @map("user_id")
+  user   User?   @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   name          String
   icon          String?
   color         String?
+  /**
+   * Nulo: vale para receita e despesa.
+   */
+  kind          CategoryKind?
+  archivedAt    DateTime?     @map("archived_at")
   parentId      String?       @map("parent_id")
   parent        Category?     @relation("SubCategories", fields: [parentId], references: [id], onDelete: Cascade)
   subCategories Category[]    @relation("SubCategories")
 
-  transactions  Transaction[]
+  transactions   Transaction[]
   recurringRules RecurringRule[]
+  budgets        Budget[]
 
-  createdAt     DateTime      @default(now()) @map("created_at")
-  updatedAt     DateTime      @updatedAt @map("updated_at")
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
 
   @@index([userId])
   @@map("categories")
 }
 
 model Transaction {
-  id           String          @id @default(cuid())
-  accountId    String          @map("account_id")
-  account      Account         @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  id        String  @id @default(cuid())
+  accountId String  @map("account_id")
+  account   Account @relation(fields: [accountId], references: [id], onDelete: Cascade)
 
-  categoryId   String?         @map("category_id")
-  category     Category?       @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  /**
+   * Só em transferência: conta que recebe o valor.
+   */
+  transferAccountId String?  @map("transfer_account_id")
+  transferAccount   Account? @relation("TransferDestination", fields: [transferAccountId], references: [id], onDelete: SetNull)
 
-  type         TransactionType
-  amount       Decimal         @db.Decimal(15, 2)
-  description  String
-  date         DateTime        @db.Date
-  notes        String?
+  categoryId String?   @map("category_id")
+  category   Category? @relation(fields: [categoryId], references: [id], onDelete: SetNull)
 
-  externalId   String?         @unique @map("external_id")
-  isReconciled Boolean         @default(true) @map("is_reconciled")
+  type        TransactionType
+  amount      Decimal         @db.Decimal(15, 2)
+  description String
+  date        DateTime        @db.Date
+  notes       String?
 
-  createdAt    DateTime        @default(now()) @map("created_at")
-  updatedAt    DateTime        @updatedAt @map("updated_at")
+  externalId   String? @unique @map("external_id")
+  isReconciled Boolean @default(true) @map("is_reconciled")
+  /**
+   * Pago (despesa) ou recebido (receita). Pendente não altera o saldo atual da conta.
+   */
+  isPaid       Boolean @default(true) @map("is_paid")
+  /**
+   * Fora dos totais, relatórios e orçamentos; continua afetando o saldo.
+   */
+  isIgnored    Boolean @default(false) @map("is_ignored")
+  /**
+   * Modelo para lançar de novo (favoritos).
+   */
+  isFavorite   Boolean @default(false) @map("is_favorite")
+
+  /**
+   * Parcelas de uma mesma compra compartilham o grupo (ex.: 4 de 10).
+   */
+  installmentGroupId String? @map("installment_group_id")
+  installmentNumber  Int?    @map("installment_number")
+  installmentTotal   Int?    @map("installment_total")
+
+  /**
+   * Só em cartão: fatura "YYYY-MM" (mês do vencimento). Ver src/lib/invoice.ts.
+   */
+  invoiceMonth String? @map("invoice_month")
+
+  /**
+   * Preenchido quando o lançamento veio de uma despesa/receita fixa.
+   */
+  recurringRuleId String?        @map("recurring_rule_id")
+  recurringRule   RecurringRule? @relation(fields: [recurringRuleId], references: [id], onDelete: SetNull)
+
+  tags TransactionTag[]
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
 
   @@index([accountId, date])
+  @@index([transferAccountId])
   @@index([categoryId])
+  @@index([accountId, invoiceMonth])
+  @@index([installmentGroupId])
+  @@index([recurringRuleId])
   @@map("transactions")
 }
 
 model Goal {
-  id            String      @id @default(cuid())
-  userId        String      @map("user_id")
-  user          User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  id     String @id @default(cuid())
+  userId String @map("user_id")
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   title         String
-  targetAmount  Decimal     @db.Decimal(15, 2) @map("target_amount")
-  currentAmount Decimal     @default(0.00) @db.Decimal(15, 2) @map("current_amount")
-  targetDate    DateTime?   @map("target_date") @db.Date
-  status        GoalStatus  @default(IN_PROGRESS)
-  categoryTag   String?     @map("category_tag")
-  accountId     String?     @map("account_id")
-  account       Account?    @relation(fields: [accountId], references: [id], onDelete: SetNull)
+  targetAmount  Decimal    @map("target_amount") @db.Decimal(15, 2)
+  currentAmount Decimal    @default(0.00) @map("current_amount") @db.Decimal(15, 2)
+  targetDate    DateTime?  @map("target_date") @db.Date
+  status        GoalStatus @default(IN_PROGRESS)
+  categoryTag   String?    @map("category_tag")
+  accountId     String?    @map("account_id")
+  account       Account?   @relation(fields: [accountId], references: [id], onDelete: SetNull)
 
-  createdAt     DateTime    @default(now()) @map("created_at")
-  updatedAt     DateTime    @updatedAt @map("updated_at")
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
 
   @@index([userId])
   @@map("goals")
@@ -241,9 +323,9 @@ model PatrimonyItem {
 model MonthlyPlan {
   userId           String  @id @map("user_id")
   user             User    @relation(fields: [userId], references: [id], onDelete: Cascade)
-  incomeTarget     Decimal @default(0) @db.Decimal(15, 2) @map("income_target")
-  expenseTarget    Decimal @default(0) @db.Decimal(15, 2) @map("expense_target")
-  investmentTarget Decimal @default(0) @db.Decimal(15, 2) @map("investment_target")
+  incomeTarget     Decimal @default(0) @map("income_target") @db.Decimal(15, 2)
+  expenseTarget    Decimal @default(0) @map("expense_target") @db.Decimal(15, 2)
+  investmentTarget Decimal @default(0) @map("investment_target") @db.Decimal(15, 2)
 
   @@map("monthly_plans")
 }
@@ -260,7 +342,78 @@ model RecurringRule {
   description String
   anchorDay   Int             @map("anchor_day")
   nextDate    DateTime        @map("next_date") @db.Date
+  /**
+   * false: os próximos lançamentos nascem pendentes.
+   */
+  createsPaid Boolean         @default(true) @map("creates_paid")
+  /**
+   * Copiados para cada lançamento gerado.
+   */
+  notes       String?
+  isIgnored   Boolean         @default(false) @map("is_ignored")
+  tagIds      String[]        @default([]) @map("tag_ids")
+
+  transactions Transaction[]
 
   @@index([accountId, nextDate])
   @@map("recurring_rules")
+}
+
+/// Orçamento de uma categoria em um mês ("YYYY-MM")
+model Budget {
+  id         String   @id @default(cuid())
+  userId     String   @map("user_id")
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  categoryId String   @map("category_id")
+  category   Category @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+  month      String
+  amount     Decimal  @db.Decimal(15, 2)
+  createdAt  DateTime @default(now()) @map("created_at")
+  updatedAt  DateTime @updatedAt @map("updated_at")
+
+  @@unique([userId, month, categoryId])
+  @@index([categoryId])
+  @@map("budgets")
+}
+
+model Tag {
+  id           String           @id @default(cuid())
+  userId       String           @map("user_id")
+  user         User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name         String
+  color        String?
+  createdAt    DateTime         @default(now()) @map("created_at")
+  transactions TransactionTag[]
+
+  @@unique([userId, name])
+  @@map("tags")
+}
+
+model TransactionTag {
+  transactionId String      @map("transaction_id")
+  transaction   Transaction @relation(fields: [transactionId], references: [id], onDelete: Cascade)
+  tagId         String      @map("tag_id")
+  tag           Tag         @relation(fields: [tagId], references: [id], onDelete: Cascade)
+
+  @@id([transactionId, tagId])
+  @@index([tagId])
+  @@map("transaction_tags")
+}
+
+/// Pagamento (total ou parcial) da fatura "YYYY-MM" de um cartão. Não é despesa:
+/// as compras já contam, então o pagamento só movimenta saldos.
+model InvoicePayment {
+  id        String   @id @default(cuid())
+  cardId    String   @map("card_id")
+  card      Account  @relation("InvoicePaymentCard", fields: [cardId], references: [id], onDelete: Cascade)
+  accountId String?  @map("account_id")
+  account   Account? @relation("InvoicePaymentSource", fields: [accountId], references: [id], onDelete: SetNull)
+  month     String
+  amount    Decimal  @db.Decimal(15, 2)
+  paidAt    DateTime @map("paid_at") @db.Date
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@index([cardId, month])
+  @@index([accountId, paidAt])
+  @@map("invoice_payments")
 }

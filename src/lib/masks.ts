@@ -39,3 +39,14 @@ export function parseMoney(value: string): number {
   else if (/^-?\d{1,3}(\.\d{3})+$/.test(raw)) raw = raw.replace(/\./g, "");
   return raw ? Number(raw) : Number.NaN;
 }
+
+/** CNPJ, inclusive o alfanumérico: AA.AAA.AAA/AAAA-00. */
+export function maskCnpj(value: string): string {
+  const raw = value.toUpperCase().replace(/[^0-9A-Z]/g, "");
+  const clean = (raw.slice(0, 12) + raw.slice(12).replace(/\D/g, "")).slice(0, 14);
+  return clean
+    .replace(/^(\w{2})(\w)/, "$1.$2")
+    .replace(/^(\w{2})\.(\w{3})(\w)/, "$1.$2.$3")
+    .replace(/\.(\w{3})(\w)/, ".$1/$2")
+    .replace(/(\/\w{4})(\w)/, "$1-$2");
+}

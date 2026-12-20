@@ -1,6 +1,8 @@
 import { prisma } from "@/lib/prisma";
+import { classify, queryPeriod, totals, type FlowTx } from "@/lib/finance";
 import { goalProgress } from "@/lib/goal";
 import { computeNetWorth } from "@/lib/net-worth";
+import { getPredicted } from "@/server/recurring";
 
 /**
  * Ferramentas do Advisor. TODAS são escopadas pelo userId da sessão
@@ -34,7 +36,9 @@ export const TOOL_DEFS: ToolDef[] = [
     function: {
       name: "query_transactions",
       description:
-        "Consulta transações do cliente em um período, com filtros opcionais, e retorna totais por categoria.",
+        "Consulta transações do cliente em um período, com filtros opcionais, e retorna totais por categoria. " +
+        "Sem datas, considera o mês atual inteiro (para o total de um mês, use do primeiro ao último dia). " +
+        "expense são as despesas e já incluem os investimentos, informados à parte em investment.",
       parameters: {
         type: "object",
         properties: {
@@ -71,7 +75,7 @@ async function getNetWorth(userId: string) {
 }
 
 async function listAccounts(userId: string) {
-  const accounts = await prisma.account.findMany({ where: { userId }, orderBy: { name: "asc" } });
+  const accounts = await prisma.account.findMany({ where: { userId, archivedAt: null }, orderBy: { name: "asc" } });
   return accounts.map((a) => ({
     name: a.name,
     type: a.type,
@@ -83,15 +87,14 @@ async function listAccounts(userId: string) {
 }
 
 async function queryTransactions(userId: string, args: Record<string, unknown>) {
-  const now = new Date();
-  const from = isDate(args.from) ? new Date(args.from) : new Date(now.getFullYear(), now.getMonth(), 1);
-  const to = isDate(args.to) ? new Date(args.to) : now;
+  const { from, to } = queryPeriod(isDate(args.from) ? args.from : undefined, isDate(args.to) ? args.to : undefined);
   const type = ["INCOME", "EXPENSE", "TRANSFER"].includes(String(args.type)) ? (args.type as "INCOME" | "EXPENSE" | "TRANSFER") : undefined;
   const category = typeof args.category === "string" && args.category.trim() ? args.category.trim().slice(0, 60) : undefined;
   const limit = Math.min(Math.max(Number(args.limit) || 10, 1), 50);
 
   const where = {
     account: { userId },
+    isIgnored: false,
     date: { gte: from, lte: to },
     ...(type ? { type } : {}),
     ...(category ? { category: { name: { contains: category, mode: "insensitive" as const } } } : {}),
@@ -106,25 +109,45 @@ async function queryTransactions(userId: string, args: Record<string, unknown>) 
     }),
     prisma.transaction.findMany({
       where,
-      select: { type: true, amount: true, category: { select: { name: true } } },
+      select: {
+        type: true,
+        amount: true,
+        date: true,
+        account: { select: { type: true } },
+        category: { select: { id: true, name: true, parentId: true } },
+      },
       take: 2000,
     }),
   ]);
 
+  // Fixas que ainda vão vencer no período entram nos totais, como no extrato.
+  const upcoming = (await getPredicted(userId, { gte: from, lt: new Date(to.getTime() + 86_400_000) })).filter(
+    (p) => !p.isIgnored && (!type || p.type === type) && (!category || p.category?.name.toLowerCase().includes(category.toLowerCase())),
+  );
+  const every = [...all, ...upcoming];
+  const flows: FlowTx[] = every.map((t) => ({
+    type: t.type,
+    amount: num(t.amount),
+    date: t.date,
+    accountType: t.account.type,
+    categoryId: t.category?.id ?? null,
+    rootCategoryId: t.category?.parentId ?? t.category?.id ?? null,
+    rootCategoryName: null,
+  }));
+  // Mesma regra do resto do app: pagamento/estorno em cartão não é receita.
+  const sum = totals(flows);
   const byCategory: Record<string, number> = {};
-  let income = 0;
-  let expense = 0;
-  for (const t of all) {
-    const v = num(t.amount);
-    if (t.type === "INCOME") income += v;
-    else if (t.type === "EXPENSE") expense += v;
-    const key = t.category?.name ?? "Sem categoria";
-    if (t.type === "EXPENSE") byCategory[key] = (byCategory[key] ?? 0) + v;
-  }
+  flows.forEach((flow, i) => {
+    const side = classify(flow);
+    if (side !== "expense" && side !== "investment") return;
+    const key = every[i].category?.name ?? "Sem categoria";
+    byCategory[key] = (byCategory[key] ?? 0) + flow.amount;
+  });
+  const expense = (Math.round(sum.expense * 100) + Math.round(sum.investment * 100)) / 100;
 
   return {
     period: { from: from.toISOString().slice(0, 10), to: to.toISOString().slice(0, 10) },
-    totals: { income, expense, balance: income - expense, count: all.length },
+    totals: { income: sum.income, expense, investment: sum.investment, balance: sum.balance, count: every.length },
     expensesByCategory: Object.entries(byCategory)
       .sort((a, b) => b[1] - a[1])
       .map(([category, total]) => ({ category, total })),

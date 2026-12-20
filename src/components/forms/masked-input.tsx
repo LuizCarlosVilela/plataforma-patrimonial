@@ -1,11 +1,12 @@
 "use client";
 
 import { useState } from "react";
-import { maskCpf, maskPhone } from "@/lib/masks";
+import { maskCnpj, maskCpf, maskPhone } from "@/lib/masks";
 
 const MASKS = {
   cpf: { apply: maskCpf, placeholder: "000.000.000-00", autoComplete: "off" },
   phone: { apply: maskPhone, placeholder: "(00) 00000-0000", autoComplete: "tel-national" },
+  cnpj: { apply: maskCnpj, placeholder: "00.000.000/0000-00", autoComplete: "off" },
 };
 
 export function MaskedInput({
@@ -26,7 +27,7 @@ export function MaskedInput({
     <input
       name={name}
       className={className}
-      inputMode="numeric"
+      inputMode={mask === "cnpj" ? "text" : "numeric"}
       placeholder={placeholder}
       autoComplete={autoComplete}
       value={value}

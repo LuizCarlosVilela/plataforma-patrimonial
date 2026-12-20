@@ -7,6 +7,7 @@ import { cn } from "@/lib/utils";
 import { logout } from "@/server/actions/auth";
 import { NAV_ITEMS } from "./nav-items";
 import { OriginLogo } from "./origin-logo";
+import { NewEntryButton } from "@/components/entry/entry-provider";
 
 export function Sidebar() {
   const pathname = usePathname();
@@ -16,9 +17,12 @@ export function Sidebar() {
       <div className="p-6">
         <OriginLogo />
       </div>
+      <NewEntryButton variant="sidebar" />
       <nav className="flex-1 overflow-y-auto px-4 space-y-1">
         {NAV_ITEMS.map((item) => {
-          const active = pathname === item.path || pathname.startsWith(`${item.path}/`);
+          const under = (path: string) => pathname === path || pathname.startsWith(`${path}/`);
+          // Em /reports/export vale só o item mais específico.
+          const active = under(item.path) && !NAV_ITEMS.some((other) => other.path.length > item.path.length && under(other.path));
           return (
             <Link
               key={item.path}

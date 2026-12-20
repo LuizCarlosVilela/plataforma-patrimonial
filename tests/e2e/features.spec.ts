@@ -133,6 +133,7 @@ test('meta acompanha o saldo da conta e recorrência vencida é lançada uma vez
   await expect(page.getByTestId('goal-item')).toContainText(/2\.800,00/);
 
   await page.goto('/transactions');
+  await page.getByText('Recorrências mensais').click();
   await page.getByRole('button', { name: 'Excluir recorrência Aluguel' }).click();
   await page.getByRole('button', { name: 'Confirmar' }).click();
   await expect(page.getByTestId('recurring-item')).toHaveCount(0);

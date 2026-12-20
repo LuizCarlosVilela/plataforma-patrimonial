@@ -23,12 +23,16 @@ interface AccountFormProps {
   accounts: AccountDTO[];
   onDone: (account: AccountDTO) => void;
   onCancel: () => void;
+  /** Tipo inicial de uma conta nova. */
+  defaultType?: AccountTypeValue;
 }
 
-export function AccountForm({ account, accounts, onDone, onCancel }: AccountFormProps) {
+export function AccountForm({ account, accounts, onDone, onCancel, defaultType = "CHECKING" }: AccountFormProps) {
   const [name, setName] = useState(account?.name ?? "");
-  const [type, setType] = useState<AccountTypeValue>(account?.type ?? "CHECKING");
-  const [balance, setBalance] = useState(formatMoney(account?.currentBalance ?? 0));
+  const [type, setType] = useState<AccountTypeValue>(account?.type ?? defaultType);
+  // Saldo de quando o formulário abriu: só a diferença digitada é aplicada.
+  const [openedBalance] = useState(account?.currentBalance ?? 0);
+  const [balance, setBalance] = useState(formatMoney(openedBalance));
   const [creditLimit, setCreditLimit] = useState(account?.creditLimit != null ? formatMoney(account.creditLimit) : "");
   const [closingDay, setClosingDay] = useState(account?.closingDay?.toString() ?? "");
   const [dueDay, setDueDay] = useState(account?.dueDay?.toString() ?? "");
@@ -36,6 +40,7 @@ export function AccountForm({ account, accounts, onDone, onCancel }: AccountForm
   const [brand, setBrand] = useState(account?.brand ?? "");
   const [lastFour, setLastFour] = useState(account?.lastFourDigits ?? "");
   const [paymentAccountId, setPaymentAccountId] = useState(account?.paymentAccountId ?? "");
+  const [isBusiness, setIsBusiness] = useState(account?.isBusiness ?? false);
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
   const isCard = type === "CREDIT_CARD";
@@ -55,6 +60,7 @@ export function AccountForm({ account, accounts, onDone, onCancel }: AccountForm
         name,
         type,
         balance: value,
+        isBusiness,
         bankName: bankName || undefined,
         ...(isCard && {
           creditLimit: optionalNumber(creditLimit),
@@ -65,7 +71,7 @@ export function AccountForm({ account, accounts, onDone, onCancel }: AccountForm
           paymentAccountId: paymentAccountId || undefined,
         }),
       };
-      const res = account ? await updateAccount(account.id, input) : await createAccount(input);
+      const res = account ? await updateAccount(account.id, { ...input, previousBalance: openedBalance }) : await createAccount(input);
       if (res.ok) onDone(res.account);
       else setError(res.error);
     });
@@ -131,6 +137,21 @@ export function AccountForm({ account, accounts, onDone, onCancel }: AccountForm
           Banco ou instituição (opcional)
         </label>
         <BankSelect value={bankName} onChange={setBankName} className={field} />
+      </div>
+      <div>
+        <label htmlFor="account-owner" className="block text-xs text-slate-400 mb-1">
+          De quem é
+        </label>
+        <select
+          id="account-owner"
+          data-testid="account-owner"
+          className={field}
+          value={isBusiness ? "business" : "personal"}
+          onChange={(e) => setIsBusiness(e.target.value === "business")}
+        >
+          <option value="personal">Pessoal</option>
+          <option value="business">Empresa</option>
+        </select>
       </div>
       {isCard && (
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">

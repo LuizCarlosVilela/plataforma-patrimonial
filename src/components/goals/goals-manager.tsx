@@ -2,6 +2,8 @@
 
 import { MoneyInput } from "@/components/forms/money-input";
 import { formatMoney, parseMoney } from "@/lib/masks";
+import { today } from "@/lib/finance";
+import { GOAL_TEMPLATES, goalSuggestion } from "@/lib/goal-templates";
 import { useState, useTransition } from "react";
 import { Plus, Target, Trash2 } from "lucide-react";
 import {
@@ -29,10 +31,12 @@ type AccountOption = { id: string; name: string };
 
 function GoalForm({
   accounts,
+  monthlyExpense,
   onDone,
   onCancel,
 }: {
   accounts: AccountOption[];
+  monthlyExpense: number;
   onDone: (g: GoalDTO) => void;
   onCancel: () => void;
 }) {
@@ -42,6 +46,17 @@ function GoalForm({
   const [date, setDate] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
+
+  /** Valor e prazo que o usuário digitou não são trocados pelo modelo. */
+  const [typed, setTyped] = useState({ target: false, date: false });
+  const suggestion = goalSuggestion(title, today().toISOString().slice(0, 10), monthlyExpense);
+
+  function pick(template: string) {
+    const next = goalSuggestion(template, today().toISOString().slice(0, 10), monthlyExpense);
+    setTitle(template);
+    if (!typed.target) setTarget(next ? formatMoney(next.target) : "");
+    if (!typed.date) setDate(next?.date ?? "");
+  }
 
   function submit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -63,6 +78,23 @@ function GoalForm({
       onSubmit={submit}
       className="bg-slate-900/70 border border-slate-800 rounded-xl p-4 space-y-3 mb-4"
     >
+      <div>
+        <span className="block text-xs text-slate-400 mb-1">Modelo</span>
+        <div className="flex flex-wrap gap-2" role="group" aria-label="Modelos de meta">
+          {["", ...GOAL_TEMPLATES.map((g) => g.title)].map((t) => (
+            <button
+              key={t || "custom"}
+              type="button"
+              aria-pressed={title === t}
+              onClick={() => pick(t)}
+              className={`px-3 py-1.5 rounded-full border text-xs ${title === t ? "border-indigo-500 bg-indigo-600" : "border-slate-700 text-slate-300"}`}
+            >
+              {t || "Personalizada"}
+            </button>
+          ))}
+        </div>
+        {suggestion && <p data-testid="goal-hint" className="text-xs text-slate-400 mt-2">{suggestion.hint}</p>}
+      </div>
       <div>
         <label htmlFor="goal-title" className="block text-xs text-slate-400 mb-1">
           Título
@@ -87,7 +119,10 @@ function GoalForm({
             data-testid="goal-target"
             className={field}
             value={target}
-            onValueChange={setTarget}
+            onValueChange={(v) => {
+              setTarget(v);
+              setTyped((t) => ({ ...t, target: v !== "" }));
+            }}
             required
           />
         </div>
@@ -101,7 +136,10 @@ function GoalForm({
             className={field}
             type="date"
             value={date}
-            onChange={(e) => setDate(e.target.value)}
+            onChange={(e) => {
+              setDate(e.target.value);
+              setTyped((t) => ({ ...t, date: e.target.value !== "" }));
+            }}
           />
         </div>
       </div>
@@ -209,6 +247,9 @@ function GoalItem({
           {goal.targetDate && (
             <p className="text-xs text-slate-400">
               Até {new Date(`${goal.targetDate}T00:00:00`).toLocaleDateString("pt-BR")}
+              {!completed && goal.targetDate < new Date().toLocaleDateString("en-CA") && (
+                <span className="ml-2 text-rose-400">vencida</span>
+              )}
             </p>
           )}
         </div>
@@ -305,9 +346,15 @@ function GoalItem({
   );
 }
 
-export function GoalsManager({ initialGoals, accounts }: { initialGoals: GoalDTO[]; accounts: AccountOption[] }) {
+export function GoalsManager({ initialGoals, accounts, monthlyExpense = 0 }: { initialGoals: GoalDTO[]; accounts: AccountOption[]; monthlyExpense?: number }) {
   const [goals, setGoals] = useState<GoalDTO[]>(initialGoals);
   const [creating, setCreating] = useState(false);
+  const [tab, setTab] = useState<"open" | "done">("open");
+  const [order, setOrder] = useState<"recent" | "date" | "progress">("recent");
+
+  const shown = goals.filter((g) => (g.status === "COMPLETED") === (tab === "done"));
+  if (order === "date") shown.sort((a, b) => (a.targetDate ?? "9999").localeCompare(b.targetDate ?? "9999"));
+  if (order === "progress") shown.sort((a, b) => b.currentAmount / b.targetAmount - a.currentAmount / a.targetAmount);
 
   return (
     <>
@@ -327,12 +374,29 @@ export function GoalsManager({ initialGoals, accounts }: { initialGoals: GoalDTO
       {creating && (
         <GoalForm
           accounts={accounts}
+          monthlyExpense={monthlyExpense}
           onCancel={() => setCreating(false)}
           onDone={(g) => {
             setGoals((prev) => [g, ...prev]);
+            setTab(g.status === "COMPLETED" ? "done" : "open");
             setCreating(false);
           }}
         />
+      )}
+
+      {goals.length > 0 && (
+        <div className="flex flex-wrap items-center gap-1 mb-3">
+          {([["open", "Em andamento"], ["done", "Concluídas"]] as const).map(([id, text]) => (
+            <button key={id} type="button" aria-pressed={tab === id} onClick={() => setTab(id)} className={`px-3 py-1.5 rounded-lg text-sm ${tab === id ? "bg-indigo-600" : "text-slate-400"}`}>
+              {text} ({goals.filter((g) => (g.status === "COMPLETED") === (id === "done")).length})
+            </button>
+          ))}
+          <select aria-label="Ordenar metas" value={order} onChange={(e) => setOrder(e.target.value as typeof order)} className="ml-auto bg-slate-800 border border-slate-700 rounded-lg px-2 py-1.5 text-xs text-white">
+            <option value="recent">Mais recentes</option>
+            <option value="date">Prazo</option>
+            <option value="progress">Progresso</option>
+          </select>
+        </div>
       )}
 
       <div className="space-y-3">
@@ -350,7 +414,7 @@ export function GoalsManager({ initialGoals, accounts }: { initialGoals: GoalDTO
             </button>
           </div>
         ) : (
-          goals.map((goal) => (
+          shown.map((goal) => (
             <GoalItem
               key={goal.id}
               goal={goal}
