@@ -10,6 +10,8 @@ import { formatBRL } from "@/lib/utils";
 import { applyDueRecurring } from "@/server/recurring";
 import { CashFlow } from "@/components/dashboard/cash-flow";
 import { parseMonth } from "@/lib/finance";
+import { getHomeSummary } from "@/server/queries/home";
+import { BudgetSummary, CardInvoices } from "@/components/dashboard/home-blocks";
 
 const ORBITS = [
   { num: "01", title: "Órbita Corporativa", desc: "Gestão estratégica da empresa e separação caixa-pessoal", icon: ShieldCheck },
@@ -29,7 +31,10 @@ export default async function DashboardPage({
   const { month, view } = await searchParams;
   await applyDueRecurring(user.id);
   const selectedMonth = parseMonth(month);
-  const data = await getDashboardData(user.id, selectedMonth);
+  const [data, summary] = await Promise.all([
+    getDashboardData(user.id, selectedMonth),
+    getHomeSummary(user.id, selectedMonth),
+  ]);
   const show = parseHomeSections((await cookies()).get(homeCookieName(user.id))?.value);
 
   return (
@@ -119,8 +124,12 @@ export default async function DashboardPage({
       )}
 
       {show.has("cashflow") && (
-        <CashFlow userId={user.id} month={selectedMonth} view={view === "year" ? "year" : "month"} />
+        <CashFlow userId={user.id} month={selectedMonth} view={view === "year" ? "year" : "month"} summary={summary} />
       )}
+
+      {show.has("invoices") && <CardInvoices cards={summary.cards.cards} />}
+
+      {show.has("budget") && <BudgetSummary budget={summary.budget} month={selectedMonth} />}
 
       {show.has("transactions") && (
         <section className="mb-6">

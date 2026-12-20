@@ -8,14 +8,33 @@ import { formatBRL } from "@/lib/utils";
 import { AccountForm, ACCOUNT_TYPE_LABELS } from "./account-form";
 import { BankBadge } from "./bank-badge";
 import { findBank } from "@/lib/banks";
+import Link from "next/link";
+import { ArchiveButton } from "@/components/cards/invoice-actions";
+import { NewEntryLink } from "@/components/entry/entry-provider";
 
-export function AccountsManager({ initialAccounts }: { initialAccounts: AccountDTO[] }) {
+export function AccountsManager({
+  initialAccounts,
+  predicted,
+  totals,
+}: {
+  initialAccounts: AccountDTO[];
+  predicted: Record<string, number>;
+  totals: { current: number; predicted: number };
+}) {
   const [accounts, setAccounts] = useState<AccountDTO[]>(initialAccounts);
   const [creating, setCreating] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [confirmId, setConfirmId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
+  // Lançamentos e arquivamentos atualizam a página: a lista acompanha o servidor.
+  const [source, setSource] = useState(initialAccounts);
+  if (source !== initialAccounts) {
+    setSource(initialAccounts);
+    setAccounts(initialAccounts);
+  }
+  const active = accounts.filter((a) => !a.archived);
+  const archived = accounts.filter((a) => a.archived);
 
   function handleDelete(id: string) {
     setError(null);
@@ -48,6 +67,17 @@ export function AccountsManager({ initialAccounts }: { initialAccounts: AccountD
         </button>
       </div>
 
+      <div className="grid grid-cols-2 gap-2 mb-4">
+        <div data-testid="accounts-current" className="bg-slate-900/70 border border-slate-800 rounded-xl p-3">
+          <p className="text-xs text-slate-400">Saldo atual</p>
+          <p className="font-bold text-white">{formatBRL(totals.current)}</p>
+        </div>
+        <div data-testid="accounts-predicted" className="bg-slate-900/70 border border-slate-800 rounded-xl p-3">
+          <p className="text-xs text-slate-400">Saldo previsto no mês</p>
+          <p className="font-bold text-white">{formatBRL(totals.predicted)}</p>
+        </div>
+      </div>
+
       {error && (
         <p role="alert" className="mb-3 text-sm text-rose-400">
           {error}
@@ -68,7 +98,7 @@ export function AccountsManager({ initialAccounts }: { initialAccounts: AccountD
       )}
 
       <div className="space-y-3">
-        {accounts.length === 0 && !creating ? (
+        {active.length === 0 && !creating ? (
           <div className="bg-slate-900/70 border border-slate-800 rounded-xl p-8 text-center">
             <CreditCard className="w-16 h-16 mx-auto text-slate-600 mb-4" />
             <h3 className="text-lg font-medium text-white mb-1">Nenhuma conta cadastrada</h3>
@@ -84,7 +114,7 @@ export function AccountsManager({ initialAccounts }: { initialAccounts: AccountD
             </button>
           </div>
         ) : (
-          accounts.map((account) =>
+          active.map((account) =>
             editingId === account.id ? (
               <AccountForm
                 key={account.id}
@@ -186,6 +216,24 @@ export function AccountsManager({ initialAccounts }: { initialAccounts: AccountD
                     </>
                   )}
                 </div>
+                <div className="basis-full flex flex-wrap items-center justify-end gap-2">
+                  {predicted[account.id] !== undefined && (
+                    <span data-testid="account-predicted" className="mr-auto text-xs text-slate-400">
+                      Previsto: {formatBRL(predicted[account.id])}
+                    </span>
+                  )}
+                  {account.type === "CREDIT_CARD" && (
+                    <Link href={`/cards/${account.id}`} className="px-3 py-2 rounded-xl border border-slate-700 text-xs text-slate-200">Ver fatura</Link>
+                  )}
+                  <NewEntryLink
+                    kind={account.type === "CREDIT_CARD" ? "CARD" : "EXPENSE"}
+                    preset={{ accountId: account.id }}
+                    className="px-3 py-2 rounded-xl border border-slate-700 text-xs text-slate-200"
+                  >
+                    Adicionar despesa
+                  </NewEntryLink>
+                  <ArchiveButton id={account.id} name={account.name} archived={false} />
+                </div>
                 {account.type === "CREDIT_CARD" && account.creditLimit !== null && (
                   <dl
                     data-testid="card-details"
@@ -207,6 +255,19 @@ export function AccountsManager({ initialAccounts }: { initialAccounts: AccountD
           )
         )}
       </div>
+
+      {archived.length > 0 && (
+        <details className="mt-4 bg-slate-900/70 border border-slate-800 rounded-xl p-3">
+          <summary className="text-sm text-slate-300 cursor-pointer">Arquivadas ({archived.length})</summary>
+          {archived.map((account) => (
+            <div key={account.id} data-testid="account-archived" className="flex items-center justify-between gap-2 pt-2 text-sm">
+              <span className="text-slate-300 truncate">{account.name}</span>
+              <span className="ml-auto text-slate-400">{formatBRL(account.currentBalance)}</span>
+              <ArchiveButton id={account.id} name={account.name} archived />
+            </div>
+          ))}
+        </details>
+      )}
     </>
   );
 }
