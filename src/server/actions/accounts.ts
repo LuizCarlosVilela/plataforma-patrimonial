@@ -83,10 +83,10 @@ function revalidateAll() {
   revalidatePath("/accounts");
 }
 
-export async function listAccounts(): Promise<AccountDTO[]> {
+export async function listAccounts(options?: { includeArchived?: boolean }): Promise<AccountDTO[]> {
   const user = await requireUser();
   const rows = await getPrisma().account.findMany({
-    where: { userId: user.id },
+    where: { userId: user.id, ...(options?.includeArchived ? {} : { archivedAt: null }) },
     orderBy: { createdAt: "desc" },
   });
   return rows.map(toAccountDTO);
@@ -131,6 +131,18 @@ export async function updateAccount(id: string, input: AccountInput): Promise<Ac
     if (await invalidPaymentAccount(user.id, parsed.data, id)) {
       return { ok: false, error: "Conta de pagamento inválida" };
     }
+    // Trocar cartão <-> conta com histórico quebraria o sentido do saldo.
+    const current = await getPrisma().account.findFirst({
+      where: { id, userId: user.id },
+      select: { type: true, _count: { select: { transactions: true, transfersIn: true, invoicePayments: true, paidInvoices: true } } },
+    });
+    if (
+      current &&
+      (current.type === "CREDIT_CARD") !== (parsed.data.type === "CREDIT_CARD") &&
+      Object.values(current._count).some((n) => n > 0)
+    ) {
+      return { ok: false, error: "Esta conta já tem lançamentos; crie outra para mudar entre conta e cartão" };
+    }
     const result = await getPrisma().account.updateMany({
       where: { id, userId: user.id },
       data: {
@@ -170,4 +182,17 @@ export async function deleteAccount(id: string): Promise<DeleteResult> {
   } catch {
     return { ok: false, error: "Não foi possível excluir a conta (verifique transações vinculadas)" };
   }
+}
+
+/** Arquiva ou reativa conta/cartão. O histórico é mantido. */
+export async function setAccountArchived(id: string, archived: boolean): Promise<DeleteResult> {
+  const user = await requireUser();
+  if (typeof id !== "string" || typeof archived !== "boolean") return { ok: false, error: "Dados inválidos" };
+  const { count } = await getPrisma().account.updateMany({
+    where: { id, userId: user.id },
+    data: { archivedAt: archived ? new Date() : null },
+  });
+  if (!count) return { ok: false, error: "Conta não encontrada" };
+  revalidatePath("/", "layout");
+  return { ok: true };
 }

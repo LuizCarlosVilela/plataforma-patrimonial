@@ -47,7 +47,12 @@ export function totals(txs: FlowTx[]): Totals {
 /** "YYYY-MM" válido ou o mês atual (horário de Brasília). */
 export function parseMonth(value: string | string[] | undefined): string {
   if (typeof value === "string" && /^20\d{2}-(0[1-9]|1[0-2])$/.test(value)) return value;
-  return new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(new Date()).slice(0, 7);
+  return today().toISOString().slice(0, 7);
+}
+
+/** Hoje no horário de Brasília, à meia-noite UTC (como as colunas @db.Date). */
+export function today(): Date {
+  return new Date(new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(new Date()));
 }
 
 export function shiftMonth(month: string, delta: number): string {

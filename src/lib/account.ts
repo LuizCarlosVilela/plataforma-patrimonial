@@ -16,6 +16,7 @@ export interface AccountDTO {
   bankName: string | null;
   lastFourDigits: string | null;
   paymentAccountId: string | null;
+  archived: boolean;
 }
 
 export function toAccountDTO(a: Account): AccountDTO {
@@ -33,5 +34,6 @@ export function toAccountDTO(a: Account): AccountDTO {
     bankName: a.bankName,
     lastFourDigits: a.lastFourDigits,
     paymentAccountId: a.paymentAccountId,
+    archived: a.archivedAt !== null,
   };
 }

@@ -5,11 +5,12 @@ export interface ReportTx extends FlowTx {
   description: string;
   accountName: string;
   categoryName: string | null;
+  isPaid: boolean;
 }
 
 export async function getFlow(userId: string, range: { gte: Date; lt: Date }): Promise<ReportTx[]> {
   const rows = await getPrisma().transaction.findMany({
-    where: { account: { userId }, date: range },
+    where: { account: { userId }, date: range, isIgnored: false },
     include: {
       account: { select: { name: true, type: true } },
       category: { select: { id: true, name: true, parent: { select: { id: true, name: true } } } },
@@ -17,6 +18,7 @@ export async function getFlow(userId: string, range: { gte: Date; lt: Date }): P
     orderBy: [{ date: "desc" }, { createdAt: "desc" }],
   });
   return rows.map((t) => ({
+    isPaid: t.isPaid,
     type: t.type,
     amount: Number(t.amount),
     date: t.date,

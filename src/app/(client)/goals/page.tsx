@@ -8,7 +8,7 @@ export default async function GoalsPage() {
   const [goals, accounts] = await Promise.all([
     listGoals(),
     getPrisma().account.findMany({
-      where: { userId: user.id, type: { not: "CREDIT_CARD" } },
+      where: { userId: user.id, type: { not: "CREDIT_CARD" }, archivedAt: null },
       select: { id: true, name: true },
       orderBy: { name: "asc" },
     }),

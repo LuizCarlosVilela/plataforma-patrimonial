@@ -1,4 +1,6 @@
-import { balanceDelta } from "@/lib/balance";
+import { appliedDelta } from "@/lib/balance";
+import { today as currentDay } from "@/lib/finance";
+import { invoiceMonthFor } from "@/lib/invoice";
 import { getPrisma } from "@/lib/prisma";
 import { nextMonthly } from "@/lib/recurrence";
 
@@ -8,10 +10,10 @@ const MAX_PER_RUN = 24;
 /** Lança as recorrências vencidas do usuário. Seguro contra execuções concorrentes. */
 export async function applyDueRecurring(userId: string): Promise<void> {
   const prisma = getPrisma();
-  const today = new Date(new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(new Date()));
+  const today = currentDay();
   const due = await prisma.recurringRule.findMany({
-    where: { account: { userId }, nextDate: { lte: today } },
-    include: { account: { select: { type: true } } },
+    where: { account: { userId, archivedAt: null }, nextDate: { lte: today } },
+    include: { account: { select: { type: true, closingDay: true, dueDay: true } } },
   });
 
   for (const rule of due) {
@@ -25,6 +27,9 @@ export async function applyDueRecurring(userId: string): Promise<void> {
           data: { nextDate: next },
         });
         if (count === 0) return false;
+        const isCard = rule.account.type === "CREDIT_CARD";
+        // No cartão quem quita é o pagamento da fatura.
+        const isPaid = isCard || rule.createsPaid;
         await tx.transaction.create({
           data: {
             accountId: rule.accountId,
@@ -33,11 +38,14 @@ export async function applyDueRecurring(userId: string): Promise<void> {
             amount: rule.amount,
             description: rule.description,
             date,
+            isPaid,
+            recurringRuleId: rule.id,
+            invoiceMonth: isCard ? invoiceMonthFor(date, rule.account.closingDay, rule.account.dueDay) : null,
           },
         });
         await tx.account.update({
           where: { id: rule.accountId },
-          data: { currentBalance: { increment: balanceDelta(rule.account.type, rule.type, Number(rule.amount)) } },
+          data: { currentBalance: { increment: appliedDelta(rule.account.type, rule.type, Number(rule.amount), isPaid) } },
         });
         return true;
       });

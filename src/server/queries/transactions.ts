@@ -12,6 +12,16 @@ export interface TransactionItem {
   notes: string | null;
   account: { id: string; name: string; type: string; color: string | null };
   category: { name: string; icon: string | null; color: string | null } | null;
+  categoryId: string | null;
+  transferAccount: { id: string; name: string } | null;
+  isPaid: boolean;
+  isIgnored: boolean;
+  invoiceMonth: string | null;
+  installmentGroupId: string | null;
+  installmentNumber: number | null;
+  installmentTotal: number | null;
+  recurringRuleId: string | null;
+  tags: { id: string; name: string; color: string | null }[];
 }
 
 export interface GetTransactionsParams {
@@ -19,6 +29,10 @@ export interface GetTransactionsParams {
   type?: TransactionTypeFilter;
   accountId?: string;
   q?: string;
+  /** Inclui as subcategorias. */
+  categoryId?: string;
+  tagId?: string;
+  isPaid?: boolean;
   from?: string;
   to?: string;
   page?: number;
@@ -46,7 +60,11 @@ export async function getTransactions(params: GetTransactionsParams): Promise<Ge
 
   const where: Prisma.TransactionWhereInput = { account: { userId: params.userId } };
   if (params.type) where.type = params.type;
-  if (params.accountId) where.accountId = params.accountId;
+  // Transferências recebidas também aparecem no extrato da conta de destino.
+  if (params.accountId) where.OR = [{ accountId: params.accountId }, { transferAccountId: params.accountId }];
+  if (params.categoryId) where.category = { OR: [{ id: params.categoryId }, { parentId: params.categoryId }] };
+  if (params.tagId) where.tags = { some: { tagId: params.tagId } };
+  if (params.isPaid !== undefined) where.isPaid = params.isPaid;
   if (params.q && params.q.trim()) {
     where.description = { contains: params.q.trim(), mode: "insensitive" };
   }
@@ -65,6 +83,8 @@ export async function getTransactions(params: GetTransactionsParams): Promise<Ge
     include: {
       account: { select: { id: true, name: true, type: true, color: true } },
       category: { select: { name: true, icon: true, color: true } },
+      transferAccount: { select: { id: true, name: true } },
+      tags: { select: { tag: { select: { id: true, name: true, color: true } } } },
     },
     orderBy: [{ date: "desc" }, { createdAt: "desc" }],
     skip: (page - 1) * pageSize,
@@ -80,6 +100,16 @@ export async function getTransactions(params: GetTransactionsParams): Promise<Ge
     notes: r.notes,
     account: r.account,
     category: r.category,
+    categoryId: r.categoryId,
+    transferAccount: r.transferAccount,
+    isPaid: r.isPaid,
+    isIgnored: r.isIgnored,
+    invoiceMonth: r.invoiceMonth,
+    installmentGroupId: r.installmentGroupId,
+    installmentNumber: r.installmentNumber,
+    installmentTotal: r.installmentTotal,
+    recurringRuleId: r.recurringRuleId,
+    tags: r.tags.map((t) => t.tag),
   }));
 
   return { items, total, page, pageSize, totalPages };

@@ -62,3 +62,64 @@ export function invoiceStatus(dates: InvoiceDates, total: number, paid: number, 
   if (!closed) return "OPEN";
   return !settled && today > dates.dueDate ? "OVERDUE" : "CLOSED";
 }
+
+export interface InvoiceCard {
+  closingDay: number | null;
+  dueDay: number | null;
+}
+
+export interface InvoiceTx {
+  type: "INCOME" | "EXPENSE" | "TRANSFER";
+  amount: number;
+  date: Date;
+  invoiceMonth: string | null;
+}
+
+export interface InvoiceSummary extends InvoiceDates {
+  month: string;
+  total: number;
+  paid: number;
+  /** Quanto falta pagar (nunca negativo). */
+  remaining: number;
+  status: InvoiceStatus;
+}
+
+/** Fatura em que o lançamento caiu; os antigos, sem mês gravado, seguem a data. */
+export function invoiceMonthOf(tx: { date: Date; invoiceMonth: string | null }, card: InvoiceCard): string {
+  return tx.invoiceMonth ?? invoiceMonthFor(tx.date, card.closingDay, card.dueDay);
+}
+
+export function summarizeInvoice(
+  month: string,
+  card: InvoiceCard,
+  txs: InvoiceTx[],
+  payments: { month: string; amount: number }[],
+  today: Date
+): InvoiceSummary {
+  let total = 0;
+  for (const tx of txs) {
+    if (tx.type === "TRANSFER" || invoiceMonthOf(tx, card) !== month) continue;
+    total += (tx.type === "EXPENSE" ? 1 : -1) * Math.round(tx.amount * 100);
+  }
+  const paid = payments.filter((p) => p.month === month).reduce((sum, p) => sum + Math.round(p.amount * 100), 0);
+  const dates = invoiceDates(month, card.closingDay, card.dueDay);
+  return {
+    ...dates,
+    month,
+    total: total / 100,
+    paid: paid / 100,
+    remaining: Math.max(0, total - paid) / 100,
+    status: invoiceStatus(dates, total / 100, paid / 100, today),
+  };
+}
+
+/** Todas as faturas com compra ou pagamento, da mais antiga para a mais nova. */
+export function summarizeInvoices(
+  card: InvoiceCard,
+  txs: InvoiceTx[],
+  payments: { month: string; amount: number }[],
+  today: Date
+): InvoiceSummary[] {
+  const months = new Set([...txs.filter((t) => t.type !== "TRANSFER").map((t) => invoiceMonthOf(t, card)), ...payments.map((p) => p.month)]);
+  return [...months].sort().map((month) => summarizeInvoice(month, card, txs, payments, today));
+}

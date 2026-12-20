@@ -71,7 +71,7 @@ async function getNetWorth(userId: string) {
 }
 
 async function listAccounts(userId: string) {
-  const accounts = await prisma.account.findMany({ where: { userId }, orderBy: { name: "asc" } });
+  const accounts = await prisma.account.findMany({ where: { userId, archivedAt: null }, orderBy: { name: "asc" } });
   return accounts.map((a) => ({
     name: a.name,
     type: a.type,
@@ -92,6 +92,7 @@ async function queryTransactions(userId: string, args: Record<string, unknown>) 
 
   const where = {
     account: { userId },
+    isIgnored: false,
     date: { gte: from, lte: to },
     ...(type ? { type } : {}),
     ...(category ? { category: { name: { contains: category, mode: "insensitive" as const } } } : {}),

@@ -1,6 +1,7 @@
 import { getPrisma } from "@/lib/prisma";
 import { goalProgress } from "@/lib/goal";
-import { monthRange } from "@/lib/finance";
+import { monthRange, parseMonth, totals } from "@/lib/finance";
+import { getFlow } from "@/server/queries/finance";
 import { computeNetWorth } from "@/lib/net-worth";
 
 export type DashboardGoalStatus = "IN_PROGRESS" | "COMPLETED" | "PAUSED";
@@ -36,10 +37,6 @@ export interface DashboardData {
 export async function getDashboardData(userId: string, month: string): Promise<DashboardData> {
   const prisma = getPrisma();
 
-  const now = new Date();
-  const monthStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
-  const nextMonth = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1));
-
   const [accounts, items, goals, recent, monthTotals] = await Promise.all([
     prisma.account.findMany({ where: { userId }, select: { type: true, currentBalance: true, isBusiness: true } }),
     prisma.patrimonyItem.findMany({ where: { userId }, select: { kind: true, value: true } }),
@@ -50,22 +47,17 @@ export async function getDashboardData(userId: string, month: string): Promise<D
       include: { account: { select: { currentBalance: true } } },
     }),
     prisma.transaction.findMany({
-      where: { account: { userId }, date: monthRange(month) },
+      where: { account: { userId }, date: monthRange(month), isIgnored: false },
       include: { account: { select: { name: true } } },
       orderBy: [{ date: "desc" }, { createdAt: "desc" }],
       take: 5,
     }),
-    prisma.transaction.groupBy({
-      by: ["type"],
-      where: { account: { userId }, date: { gte: monthStart, lt: nextMonth } },
-      _sum: { amount: true },
-    }),
+    getFlow(userId, monthRange(parseMonth(undefined))),
   ]);
 
   const { assets, liabilities, netWorth } = computeNetWorth(accounts, items);
 
-  const total = (type: string) => Number(monthTotals.find((t) => t.type === type)?._sum.amount ?? 0);
-  const delta = total("INCOME") - total("EXPENSE");
+  const delta = totals(monthTotals).balance;
 
   return {
     monthFlow: delta === 0 ? null : delta,

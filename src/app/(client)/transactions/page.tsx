@@ -63,12 +63,12 @@ export default async function TransactionsPage({ searchParams }: { searchParams:
   });
   const [accounts, categories, result] = await Promise.all([
     prisma.account.findMany({
-      where: { userId: user.id },
+      where: { userId: user.id, archivedAt: null },
       select: { id: true, name: true, type: true, color: true, icon: true },
       orderBy: { name: "asc" },
     }),
     prisma.category.findMany({
-      where: { OR: [{ userId: null }, { userId: user.id }] },
+      where: { archivedAt: null, OR: [{ userId: null }, { userId: user.id }] },
       select: { id: true, name: true, icon: true, color: true },
       orderBy: { name: "asc" },
     }),
