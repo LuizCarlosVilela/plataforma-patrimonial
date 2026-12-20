@@ -87,7 +87,7 @@ export function parseDate(value: string): string | null {
 }
 
 /** Centavos com sinal; aceita "R$ -1.234,56", "1,234.56", "(12,00)", "12,00 D". null se não for número. */
-export function parseCents(value: string): number | null {
+export function parseCents(value: string, dotOrCommaIsDecimal = false): number | null {
   let v = value.replace(/R\$|\s/gi, "").replace(/\u2212/g, "-");
   let sign = 1;
   if (/^\(.*\)$/.test(v)) [sign, v] = [-1, v.slice(1, -1)];
@@ -96,11 +96,17 @@ export function parseCents(value: string): number | null {
   if (v.startsWith("-") || v.endsWith("-")) sign = -1;
   v = v.replace(/^[+-]|-$/g, "");
   if (suffix === "D") sign = -1;
-  if (!/^(\d[\d.,]*|[.,]\d{1,2})$/.test(v)) return null;
-  // O último separador seguido de 1 ou 2 dígitos é o decimal; o resto é milhar.
-  const decimal = /[.,](\d{1,2})$/.exec(v);
+  if (!/^(\d[\d.,]*|[.,]\d+)$/.test(v)) return null;
+  // O último separador é o decimal, salvo quando agrupa milhar: três dígitos depois dele e um
+  // começo como "1." ou "1.234." (no OFX não há milhar).
+  const last = /[.,](\d*)$/.exec(v);
+  const thousands =
+    !dotOrCommaIsDecimal &&
+    last?.[1].length === 3 &&
+    (/^[1-9]\d{0,2}$/.test(v.slice(0, last.index)) || v.slice(0, last.index).includes(v[last.index]));
+  const decimal = last && !thousands ? last : null;
   const whole = (decimal ? v.slice(0, decimal.index) : v).replace(/[.,]/g, "");
-  const cents = Number(whole || "0") * 100 + Number((decimal?.[1] ?? "").padEnd(2, "0"));
+  const cents = Number(whole || "0") * 100 + Math.round(Number(`0.${decimal?.[1] || "0"}`) * 100);
   return Number.isSafeInteger(cents) && cents <= 999_999_999_999_00 ? sign * cents : null;
 }
 
@@ -118,7 +124,7 @@ function readOfx(text: string) {
         .trim();
     const posted = /^(\d{4})(\d{2})(\d{2})/.exec(tag("DTPOSTED"));
     const date = posted && validDay(+posted[1], +posted[2], +posted[3]);
-    const cents = parseCents(tag("TRNAMT"));
+    const cents = parseCents(tag("TRNAMT"), true);
     if (!date || cents === null) invalid += 1;
     else if (cents !== 0) {
       drafts.push({
@@ -158,6 +164,8 @@ export function csvRecords(text: string, delimiter: string): string[][] {
       field = "";
     } else field += c;
   }
+  // aspas sem fechamento engoliriam as linhas seguintes sem avisar
+  if (quoted) throw new StatementError("O CSV tem aspas sem fechamento. Corrija o arquivo e envie de novo");
   if (field !== "" || record.length) records.push([...record, field]);
   return records.filter((r) => r.some((f) => f.trim() !== ""));
 }

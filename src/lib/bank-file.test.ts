@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { decodeStatement, parseCents, parseDate, parseStatement } from "./bank-file";
+import { csvRecords, decodeStatement, parseCents, parseDate, parseStatement } from "./bank-file";
 
 test("valores e datas", () => {
-  const cents = ["R$ -1.234,56", "1,234.56", "(12,00)", "12,00 D", "1.234", "-0,5", "50,00-", "abc", "1e5", ""].map(parseCents);
+  const cents = ["R$ -1.234,56", "1,234.56", "(12,00)", "12,00 D", "1.234", "-0,5", "50,00-", "abc", "1e5", ""].map((v) => parseCents(v));
   assert.deepEqual(cents, [-123456, 123456, -1200, -1200, 123400, -50, -5000, null, null, null]);
   assert.deepEqual(["05/03/2026", "2026-03-05", "5/3/26", "31/02/2026"].map(parseDate), ["2026-03-05", "2026-03-05", "2026-03-05", null]);
 });
@@ -41,4 +41,18 @@ test("recusa arquivo que não é extrato ou grande demais", () => {
   assert.throws(() => parseStatement("nome;idade\nx;1"), /colunas/);
   assert.throws(() => parseStatement("PK\u0003\u0004\u0000"), /texto/);
   assert.throws(() => parseStatement(`Data;Valor\n${"01/01/2026;1\n".repeat(1001)}`), /mais de 1000/);
+});
+
+test("valores com mais de duas casas não viram milhar", () => {
+  assert.equal(parseCents("-45.9000", true), -4590);
+  assert.equal(parseCents("-10.000", true), -1000);
+  assert.equal(parseCents("-1234.5000"), -123450);
+  assert.equal(parseCents("1234.567"), 123457);
+  assert.equal(parseCents("1.234"), 123400);
+  assert.equal(parseCents("1.234.567"), 123456700);
+  assert.equal(parseCents("1.234,5000"), 123450);
+});
+
+test("aspas sem fechamento são recusadas", () => {
+  assert.throws(() => csvRecords('a;b\n1;"aberta\n2;c', ";"), /aspas/);
 });

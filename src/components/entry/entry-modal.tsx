@@ -55,8 +55,13 @@ export function EntryModal({ data, initialKind, preset, editing, onClose }: Prop
   const [description, setDescription] = useState(editing?.description ?? template?.description ?? "");
   const [date, setDate] = useState(editing ? editing.date.slice(0, 10) : todayIso);
   const [accountId, setAccountId] = useState(editing?.account.id ?? template?.accountId ?? preset?.accountId ?? "");
-  const [destinationId, setDestinationId] = useState(editing?.transferAccount?.id ?? template?.destinationId ?? "");
-  const [categoryId, setCategoryId] = useState(editing?.categoryId ?? template?.categoryId ?? "");
+  const [destinationId, setDestinationId] = useState(
+    editing?.transferAccount?.id ?? data.accounts.find((a) => a.id === template?.destinationId)?.id ?? "",
+  );
+  const [categoryId, setCategoryId] = useState(
+    // favorito com categoria arquivada ou excluída entra sem categoria, como nos atalhos do formulário
+    editing?.categoryId ?? data.categories.find((c) => c.id === template?.categoryId)?.id ?? "",
+  );
   const [isPaid, setIsPaid] = useState(editing?.isPaid ?? true);
   const [pickedMonth, setPickedMonth] = useState<string | null>(null);
   const [repeat, setRepeat] = useState(false);

@@ -31,6 +31,7 @@ export default async function PrintPage({ searchParams }: { searchParams: Promis
         Receitas {formatBRL(sum.income)} · Despesas {formatBRL(sum.expense)} · Resultado {formatBRL(sum.balance)}
       </p>
       {truncated && <p role="alert" className="mb-2 font-bold">Lista incompleta: reduza o período.</p>}
+      <div className="overflow-x-auto print:overflow-visible">
       <table className="w-full border-collapse text-xs">
         <thead>
           <tr className="border-b border-[#111] text-left">
@@ -52,6 +53,7 @@ export default async function PrintPage({ searchParams }: { searchParams: Promis
           ))}
         </tbody>
       </table>
+      </div>
       {!items.length && <p className="mt-4">Nenhum lançamento com esses filtros.</p>}
     </main>
   );

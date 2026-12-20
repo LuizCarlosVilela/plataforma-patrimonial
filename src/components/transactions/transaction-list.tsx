@@ -204,7 +204,10 @@ export function TransactionList({ items, grouped = false }: { items: Transaction
       {message && <p role="status" className="text-sm text-slate-300">{message}</p>}
 
       {Array.from(groups.entries()).map(([date, dayLines]) => {
-        const dayTotal = dayLines.flatMap((l) => (l.kind === "tx" ? [l.tx] : l.items)).reduce((sum, tx) => sum + signed(tx), 0);
+        // a linha da fatura fica na data da compra mais recente; o total do dia conta só as daquele dia
+        const dayTotal = dayLines
+          .flatMap((l) => (l.kind === "tx" ? [l.tx] : l.items.filter((tx) => tx.date.slice(0, 10) === l.date.slice(0, 10))))
+          .reduce((sum, tx) => sum + signed(tx), 0);
         return (
           <div key={date} className="space-y-2">
             <div className="flex items-center justify-between gap-2">
