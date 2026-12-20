@@ -198,3 +198,30 @@ test('celular 375px: categorias, tags, orçamento, painel e telas novas sem rola
   await expect(page.getByRole('dialog')).toBeInViewport();
   expectNoConsoleErrors(errors);
 });
+
+test('início no celular não rola de lado, mostra fixa prevista e o extrato descreve o período', async ({ page }) => {
+  test.setTimeout(120_000);
+  await page.setViewportSize({ width: 375, height: 812 });
+  const errors = collectConsoleErrors(page);
+  await registerAndLogin(page);
+  await createAccount(page, { name: 'Corrente', balance: '1000' });
+  await page.goto('/transactions');
+  await openNew(page, 'EXPENSE');
+  await fill(page, 'Aluguel', '900', 'Corrente');
+  await page.getByTestId('tx-repeat').check();
+  await page.getByTestId('tx-save').click();
+  await expect(row(page, 'Aluguel')).toBeVisible();
+
+  const [year, month] = today.split('-').map(Number);
+  const next = new Date(Date.UTC(year, month, 1)).toISOString().slice(0, 7);
+  await page.goto(`/dashboard?month=${next}`);
+  await expect(page.getByTestId('dashboard-tx')).toContainText('Aluguel');
+  await expect(page.getByTestId('dashboard-tx')).toContainText('Prevista');
+  expect(await page.evaluate(() => [document.documentElement.scrollWidth, window.innerWidth])).toEqual([375, 375]);
+
+  await page.goto('/transactions?from=2027-01-01');
+  await expect(page.getByTestId('summary-period')).toContainText('balanço a partir de 01/01/2027,');
+  await page.goto('/transactions?from=2027-01-01&to=2027-01-31');
+  await expect(page.getByTestId('summary-period')).toContainText('balanço de 01/01/2027 até 31/01/2027,');
+  expectNoConsoleErrors(errors);
+});

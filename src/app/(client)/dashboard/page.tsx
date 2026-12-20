@@ -177,6 +177,7 @@ export default async function DashboardPage({
                       <p className="text-sm font-medium text-white truncate">{tx.description}</p>
                       <p className="text-xs text-slate-400 truncate">
                         {tx.accountName} • {new Date(tx.date).toLocaleDateString("pt-BR", { timeZone: "UTC" })}
+                        {tx.isPredicted && " • Prevista (fixa)"}
                       </p>
                     </div>
                   </div>

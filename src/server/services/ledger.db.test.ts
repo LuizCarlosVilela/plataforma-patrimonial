@@ -238,6 +238,72 @@ test("cartão: fatura em aberto do cadastro e ajuste entram na fatura e podem se
   assert.deepEqual([await balance(created.id), await balance(source.id), (await current()).remaining], [0, 650, 0]);
 });
 
+/** Cartão que fecha dia 10, com compras nas faturas dos meses dados (deslocamento a partir da aberta). */
+async function cardWithPurchases(purchases: [offset: number, amount: number][]) {
+  const owner = (await prisma.user.create({ data: { email: `cartao-${crypto.randomUUID()}@test.local`, name: "c" } })).id;
+  const source = await insertAccount(owner, { name: "Banco", type: "CHECKING", balance: 1000 });
+  const form = { name: "Cartão", type: "CREDIT_CARD" as const, balance: 0, creditLimit: 5000, closingDay: 10, dueDay: 17 };
+  const { id } = await insertAccount(owner, form);
+  const open = (await getInvoice(owner, id))!.invoice.month;
+  const at = (offset: number) => shiftMonth(open, offset);
+  for (const [offset, amount] of purchases) await createTransactions(owner, { ...base, accountId: id, amount, invoiceMonth: at(offset) });
+  const setOpenAmount = async (value: number) =>
+    editAccount(owner, id, { ...form, balance: value, previousBalance: await balance(id) });
+  /** Total menos pago das faturas em -2, -1, 0 e +1. */
+  const nets = async () =>
+    Promise.all(
+      [-2, -1, 0, 1].map(async (offset) => {
+        const { invoice } = (await getInvoice(owner, id, at(offset)))!;
+        return Math.round((invoice.total - invoice.paid) * 100) / 100;
+      }),
+    );
+  const pay = (offset: number, amount?: number) => payCardInvoice(owner, { cardId: id, month: at(offset), accountId: source.id, amount });
+  return { owner, id, at, setOpenAmount, nets, pay };
+}
+
+test("cartão: reduzir a fatura em aberto quita primeiro as faturas mais antigas", async () => {
+  const c = await cardWithPurchases([[-2, 200], [-1, 100.1], [0, 50], [1, 30]]);
+  await c.pay(-2, 40);
+
+  await c.setOpenAmount(150);
+  assert.deepEqual([await balance(c.id), await c.nets()], [150, [0, 70, 50, 30]]);
+  await c.setOpenAmount(0);
+  assert.deepEqual([await balance(c.id), await c.nets()], [0, [0, 0, 0, 0]]);
+  await assert.rejects(c.pay(-2), /não tem valor/);
+  assert.equal((await getCardsOverview(c.owner)).cards[0].pending.length, 0);
+
+  // Compra depois do ajuste é devida inteira e, paga, zera o cartão.
+  await createTransactions(c.owner, { ...base, accountId: c.id, amount: 80 });
+  await c.pay(0);
+  assert.equal(await balance(c.id), 0);
+  assert.equal((await getCardsOverview(c.owner)).cards[0].available, 5000);
+});
+
+test("cartão: redução além da dívida vira crédito na aberta; aumento consome o crédito", async () => {
+  const c = await cardWithPurchases([[-1, 200]]);
+  await c.setOpenAmount(-50);
+  assert.deepEqual([await balance(c.id), await c.nets()], [-50, [0, 0, -50, 0]]);
+  await c.setOpenAmount(25);
+  assert.deepEqual([await balance(c.id), await c.nets()], [25, [0, 0, 25, 0]]);
+});
+
+test("cartão: ajuste abate crédito de fatura paga na dívida de outra", async () => {
+  const c = await cardWithPurchases([[-2, 100], [-1, 70]]);
+  await c.pay(-2);
+  const paid = await prisma.transaction.findFirstOrThrow({ where: { accountId: c.id, invoiceMonth: c.at(-2) } });
+  await removeTransactions(c.owner, paid.id);
+  assert.deepEqual([await balance(c.id), await c.nets()], [-30, [-100, 70, 0, 0]]);
+  await c.setOpenAmount(-40);
+  assert.deepEqual([await balance(c.id), await c.nets()], [-40, [0, 0, -40, 0]]);
+});
+
+test("cartão: saldo antigo fora das faturas é reduzido sem criar crédito", async () => {
+  const c = await cardWithPurchases([[-1, 100]]);
+  await prisma.account.update({ where: { id: c.id }, data: { currentBalance: { increment: 60 } } });
+  await c.setOpenAmount(0);
+  assert.deepEqual([await balance(c.id), await c.nets()], [0, [0, 0, 0, 0]]);
+});
+
 test("conta: salvar o formulário não desfaz saldo alterado em outra tela", async () => {
   const { owner, account } = await fixed();
   const form = { name: "Renomeada", type: "CHECKING" as const };

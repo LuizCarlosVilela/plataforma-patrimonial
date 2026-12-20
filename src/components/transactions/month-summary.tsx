@@ -6,7 +6,7 @@ export function MonthSummaryCards({
   period,
 }: {
   summary: { month: string; currentBalance: number; predictedBalance: number; income: number; spent: number; balance: number };
-  /** Descrição do período quando não é um mês. */
+  /** Descrição do período quando não é um mês, já com a preposição ("de ... até ...", "a partir de ..."). */
   period?: string;
 }) {
   const cards = [
@@ -17,8 +17,8 @@ export function MonthSummaryCards({
     { id: "balance", label: period ? "Balanço do período" : "Balanço do mês", value: summary.balance, color: "text-white" },
   ];
   return (
-    <section aria-label={`Resumo de ${period ?? monthLabel(summary.month)}`} className="grid grid-cols-3 lg:grid-cols-5 gap-1.5 sm:gap-2 mb-4">
-      {period && <p data-testid="summary-period" className="col-span-full text-xs text-slate-400">Receitas, despesas e balanço de {period}, em todas as contas.</p>}
+    <section aria-label={`Resumo ${period ?? `de ${monthLabel(summary.month)}`}`} className="grid grid-cols-3 lg:grid-cols-5 gap-1.5 sm:gap-2 mb-4">
+      {period && <p data-testid="summary-period" className="col-span-full text-xs text-slate-400">Receitas, despesas e balanço {period}, em todas as contas.</p>}
       {cards.map((c) => (
         <div key={c.id} data-testid={`summary-${c.id}`} className={cn("bg-slate-900/70 border border-slate-800 rounded-xl p-2 sm:p-3 min-w-0", c.id === "balance" && "col-span-2 lg:col-span-1")}>
           <p className="text-[11px] sm:text-xs text-slate-400 leading-tight">{c.label}</p>

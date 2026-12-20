@@ -125,6 +125,49 @@ export function summarizeInvoices(
 }
 
 /**
+ * Lançamentos (em centavos, por fatura) que levam as faturas a um ajuste de `delta` no saldo devido.
+ * `nets` é total menos pago de cada fatura; `balance` é o saldo do cartão antes do ajuste.
+ * Aumento entra na fatura aberta. Redução quita da fatura mais antiga para a mais nova, e a sobra vira
+ * crédito na aberta. Crédito que já existia numa fatura abate a dívida mais antiga das outras, e o que
+ * sobrar dele passa para a aberta, onde as próximas compras o consomem.
+ */
+export function spreadAdjustment(nets: { month: string; cents: number }[], open: string, delta: number, balance: number) {
+  const before = new Map(nets.map((n) => [n.month, n.cents]));
+  if (!before.has(open)) before.set(open, 0);
+  const after = new Map(before);
+  const months = [...after.keys()].sort();
+  const add = (month: string, cents: number) => after.set(month, after.get(month)! + cents);
+
+  if (delta > 0) add(open, delta);
+  else {
+    let left = -delta;
+    for (const month of months) {
+      const paid = Math.max(0, Math.min(after.get(month)!, left));
+      add(month, -paid);
+      left -= paid;
+    }
+    // Saldo antigo que não está em nenhuma fatura absorve a redução sem lançamento.
+    const outside = balance - [...before.values()].reduce((sum, cents) => sum + cents, 0);
+    add(open, -Math.max(0, left - Math.max(0, outside)));
+  }
+
+  for (const credit of months) {
+    for (const debt of months) {
+      const moved = Math.min(-after.get(credit)!, after.get(debt)!);
+      if (moved <= 0) continue;
+      add(credit, moved);
+      add(debt, -moved);
+    }
+    const left = after.get(credit)!;
+    if (credit !== open && left < 0) {
+      add(credit, -left);
+      add(open, left);
+    }
+  }
+  return months.map((month) => ({ month, cents: after.get(month)! - before.get(month)! })).filter((e) => e.cents !== 0);
+}
+
+/**
  * Fatura no formulário de lançamento. `picked` é a escolha do usuário (null: não mexeu; "": pela data).
  * Sem escolha, a fatura que já estava (`kept`) só vale enquanto data e cartão não mudam.
  * `value` é o que o campo mostra; `send` é o que vai ao servidor (undefined: não enviar).

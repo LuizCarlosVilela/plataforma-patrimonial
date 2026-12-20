@@ -11,7 +11,7 @@ Valores em `number` (reais). Meses `"YYYY-MM"`. Datas de entrada `"YYYY-MM-DD"` 
 - Ignorados mexem no saldo e na fatura, mas ficam fora de totais, relatórios, orçamentos, tags e concierge.
 - Totais `income`/`expense` incluem pendentes (detalhados em `incomePending`/`expensePending`) e seguem a data da compra, não o mês da fatura.
 - Lançamentos fixos são gravados quando vencem (`applyDueRecurring(userId)`). Antes disso aparecem como previstos (`isPredicted`, pendentes, só leitura) nos totais, saldo previsto, extrato com data final, calendário e tags; nada é gravado.
-- O saldo inicial e o ajuste da fatura de um cartão são lançamentos ignorados nos totais, na fatura aberta.
+- O saldo inicial e o ajuste da fatura de um cartão são lançamentos ignorados nos totais. Aumento entra na fatura aberta; redução quita da fatura mais antiga para a mais nova (inclusive parcelas futuras) e a sobra vira crédito na aberta.
 - Editar conta: o saldo só muda pela diferença entre `balance` e `previousBalance`. Excluir conta com transferências é recusado.
 
 ## Lançamentos (`actions/transactions`)

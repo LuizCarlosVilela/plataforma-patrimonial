@@ -1,7 +1,7 @@
 import type { Account, Prisma } from "@prisma/client";
 import { z } from "zod";
 import { today } from "@/lib/finance";
-import { invoiceMonthFor } from "@/lib/invoice";
+import { invoiceMonthFor, spreadAdjustment, summarizeInvoices } from "@/lib/invoice";
 import { getPrisma } from "@/lib/prisma";
 import { applyDeltas, id, moneyTransaction, UserError } from "./common";
 
@@ -72,23 +72,39 @@ async function checkPaymentAccount(tx: Tx, userId: string, data: z.output<typeof
 }
 
 /**
- * Muda o saldo em `delta`. No cartão o valor vira um lançamento na fatura aberta, para poder ser
- * pago; é ignorado nos totais, porque não é um gasto novo.
+ * Muda o saldo em `delta`. No cartão o valor vira lançamentos nas faturas (ver `spreadAdjustment`),
+ * ignorados nos totais, porque não são um gasto novo.
  */
 async function adjustBalance(tx: Tx, account: Account, delta: number, description: string) {
   if (!delta) return;
   if (account.type === "CREDIT_CARD") {
     const date = today();
-    await tx.transaction.create({
-      data: {
+    const [txs, payments] = await Promise.all([
+      tx.transaction.findMany({ where: { accountId: account.id }, select: { type: true, amount: true, date: true, invoiceMonth: true } }),
+      tx.invoicePayment.findMany({ where: { cardId: account.id }, select: { month: true, amount: true } }),
+    ]);
+    const invoices = summarizeInvoices(
+      account,
+      txs.map((t) => ({ ...t, amount: Number(t.amount) })),
+      payments.map((p) => ({ ...p, amount: Number(p.amount) })),
+      date,
+    );
+    const entries = spreadAdjustment(
+      invoices.map((i) => ({ month: i.month, cents: cents(i.total) - cents(i.paid) })),
+      invoiceMonthFor(date, account.closingDay, account.dueDay),
+      cents(delta),
+      cents(Number(account.currentBalance)),
+    );
+    await tx.transaction.createMany({
+      data: entries.map((e) => ({
         accountId: account.id,
-        type: delta > 0 ? "EXPENSE" : "INCOME",
-        amount: Math.abs(delta),
+        type: e.cents > 0 ? ("EXPENSE" as const) : ("INCOME" as const),
+        amount: Math.abs(e.cents) / 100,
         description,
         date,
         isIgnored: true,
-        invoiceMonth: invoiceMonthFor(date, account.closingDay, account.dueDay),
-      },
+        invoiceMonth: e.month,
+      })),
     });
   }
   await applyDeltas(tx, new Map([[account.id, delta]]));

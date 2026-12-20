@@ -63,10 +63,16 @@ export default async function TransactionsPage({ searchParams }: { searchParams:
   });
   const wholePeriod = customRange || allPeriods;
   const dayLabel = (value: string) => parseDay(value)?.toLocaleDateString("pt-BR", { timeZone: "UTC" });
+  const [fromLabel, toLabel] = [dayLabel(filters.from), dayLabel(filters.to)];
   const periodLabel = !wholePeriod
     ? undefined
-    : [dayLabel(filters.from) && `de ${dayLabel(filters.from)}`, dayLabel(filters.to) && `até ${dayLabel(filters.to)}`].filter(Boolean).join(" ") ||
-      "todos os períodos";
+    : fromLabel && toLabel
+      ? `de ${fromLabel} até ${toLabel}`
+      : fromLabel
+        ? `a partir de ${fromLabel}`
+        : toLabel
+          ? `até ${toLabel}`
+          : "de todos os períodos";
   const [accountsCount, summary, result] = await Promise.all([
     prisma.account.count({ where: { userId: user.id, archivedAt: null } }),
     wholePeriod ? getPeriodSummary(user.id, period) : getMonthSummary(user.id, month),

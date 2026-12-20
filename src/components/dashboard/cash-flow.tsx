@@ -95,18 +95,21 @@ export async function CashFlow({
             </div>
           ))}
         </div>
-        <table className="sr-only">
-          <caption>Receitas e despesas por período</caption>
-          <tbody>
-            {data.map((d) => (
-              <tr key={d.key}>
-                <th scope="row">{d.key}</th>
-                <td>Receitas {formatBRL(d.income)}</td>
-                <td>Despesas {formatBRL(d.expense)}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+        {/* A tabela ignora a largura de 1px do sr-only; o div a impede de alargar a página. */}
+        <div className="sr-only">
+          <table>
+            <caption>Receitas e despesas por período</caption>
+            <tbody>
+              {data.map((d) => (
+                <tr key={d.key}>
+                  <th scope="row">{d.key}</th>
+                  <td>Receitas {formatBRL(d.income)}</td>
+                  <td>Despesas {formatBRL(d.expense)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       </div>
 
       <div className="grid gap-3 mt-3 lg:grid-cols-2">
