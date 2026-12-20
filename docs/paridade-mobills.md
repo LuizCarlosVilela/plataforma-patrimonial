@@ -65,6 +65,10 @@ escolha das seções do início.
 | 15 | Anexos e comprovantes (exige armazenamento de arquivos) | infra | decidir |
 | 16 | Várias moedas, alertas e notificações | infra | decidir |
 
+**Situação em 2026-12-20:** lacunas 1 a 14 implementadas e validadas em ambiente local; 15 e 16
+dependem de decisão. Fora do escopo atual: sincronização automática com bancos (Open Finance), importar
+XLSX, categoria automática na importação.
+
 ## 4. Mapeado depois da primeira rodada
 
 - **Nova conta:** após escolher a instituição, há dois modos: automática (sincroniza com o banco, fora do
