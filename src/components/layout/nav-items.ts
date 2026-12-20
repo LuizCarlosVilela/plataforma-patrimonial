@@ -1,5 +1,5 @@
 import {
-  ArrowRightLeft, BarChart3, CalendarDays, CreditCard, Gauge, Hash, Home, Landmark, PieChart, PiggyBank, Sparkles, Tags, Target, UserRound, Wallet,
+  ArrowRightLeft, BarChart3, CalendarDays, CreditCard, Gauge, Hash, Home, Landmark, PieChart, PiggyBank, Sparkles, Upload, Download, Tags, Target, UserRound, Wallet,
 } from "lucide-react";
 
 export const NAV_ITEMS = [
@@ -12,6 +12,8 @@ export const NAV_ITEMS = [
   { name: "Patrimônio", path: "/wealth", icon: Landmark },
   { name: "Planejamento", path: "/planning", icon: PieChart },
   { name: "Relatórios", path: "/reports", icon: BarChart3 },
+  { name: "Importar", path: "/import", icon: Upload },
+  { name: "Exportar", path: "/reports/export", icon: Download },
   { name: "Categorias", path: "/categories", icon: Tags },
   { name: "Tags", path: "/tags", icon: Hash },
   { name: "Calendário", path: "/calendar", icon: CalendarDays },

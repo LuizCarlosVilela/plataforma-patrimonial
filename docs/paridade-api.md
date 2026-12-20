@@ -103,6 +103,11 @@ listAccounts({ includeArchived? })   // AccountDTO tem `archived`
 
 Categorias padrão não podem ser editadas nem arquivadas. A tela de contas consulta o banco direto: filtre ou separe `archivedAt`.
 
+## Importar e exportar
+
+- `actions/imports`: `previewStatement(form)` e `importStatement(form)` com `file` (OFX/CSV até 800 KB e 1000 lançamentos), `accountId`, `invert` e, na confirmação, `rows` (posições escolhidas). `Transaction.externalId` = `conta:hash`, então a duplicata é por conta.
+- Exportar: `/reports/export` (filtros `from`, `to`, `accountId`, `categoryId`, `type`, `status`), CSV em `/reports/export/csv` e página para PDF em `/reports/print`.
+
 ## Testes
 
 `npm run test:unit` (regras puras) e `DATABASE_URL=<banco local descartável> npm run test:db` (fluxos de dinheiro).
