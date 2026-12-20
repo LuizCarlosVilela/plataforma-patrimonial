@@ -2,6 +2,8 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { Fragment } from "react";
+import { NewEntryButton } from "@/components/entry/entry-provider";
 import { cn } from "@/lib/utils";
 import { TrendingUp, ArrowUpRight, ShieldCheck, CreditCard, Target } from "lucide-react";
 
@@ -21,13 +23,14 @@ export function MobileBottomNav({ role = "CLIENT" }: MobileBottomNavProps) {
   ];
 
   return (
-    <nav className="md:hidden fixed bottom-0 left-0 right-0 bg-slate-950/90 backdrop-blur-md border-t border-slate-800 px-4 py-3 flex justify-around items-center text-xs text-slate-400 z-40">
-      {tabs.map((tab) => {
+    <nav className="md:hidden fixed bottom-0 left-0 right-0 bg-slate-950/90 backdrop-blur-md border-t border-slate-800 px-2 py-3 flex justify-around items-center text-xs text-slate-400 z-40">
+      {tabs.map((tab, index) => {
         const Icon = tab.icon;
         const isActive = tab.href === "/" ? pathname === "/" : pathname.startsWith(tab.href);
         return (
+          <Fragment key={tab.id}>
+          {index === 2 && role === "CLIENT" && <NewEntryButton variant="bottom" />}
           <Link
-            key={tab.id}
             href={tab.href}
             aria-current={isActive ? "page" : undefined}
             className={cn(
@@ -38,6 +41,7 @@ export function MobileBottomNav({ role = "CLIENT" }: MobileBottomNavProps) {
             <Icon className={cn("w-5 h-5", isActive && "text-indigo-400")} />
             <span>{tab.label}</span>
           </Link>
+          </Fragment>
         );
       })}
     </nav>

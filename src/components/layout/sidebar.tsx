@@ -7,6 +7,7 @@ import { cn } from "@/lib/utils";
 import { logout } from "@/server/actions/auth";
 import { NAV_ITEMS } from "./nav-items";
 import { OriginLogo } from "./origin-logo";
+import { NewEntryButton } from "@/components/entry/entry-provider";
 
 export function Sidebar() {
   const pathname = usePathname();
@@ -16,6 +17,7 @@ export function Sidebar() {
       <div className="p-6">
         <OriginLogo />
       </div>
+      <NewEntryButton variant="sidebar" />
       <nav className="flex-1 overflow-y-auto px-4 space-y-1">
         {NAV_ITEMS.map((item) => {
           const active = pathname === item.path || pathname.startsWith(`${item.path}/`);

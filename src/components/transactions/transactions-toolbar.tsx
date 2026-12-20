@@ -1,22 +1,24 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { Plus, Search } from "lucide-react";
-import { TransactionModal } from "@/components/shared/transaction-modal";
+import { useEntry } from "@/components/entry/entry-provider";
 
 export interface TransactionFilters {
   type: string;
   accountId: string;
   q: string;
+  categoryId: string;
+  tagId: string;
+  /** "" todas, "1" pagas, "0" pendentes. */
+  paid: string;
   from: string;
   to: string;
 }
 
 interface Props {
   filters: TransactionFilters;
-  accounts: Array<{ id: string; name: string; type: string; color?: string | null; icon?: string | null }>;
-  categories: Array<{ id: string; name: string; icon?: string | null; color?: string | null }>;
   /** Abre o modal já no tipo escolhido (atalhos do dashboard). */
   openNew?: "INCOME" | "EXPENSE";
   /** Mês selecionado ("" = atual, "all" = todos). */
@@ -26,10 +28,18 @@ interface Props {
 const fieldClass =
   "w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-sm text-white placeholder-slate-500 focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500";
 
-export function TransactionsToolbar({ filters, accounts, categories, openNew, month }: Props) {
+export function TransactionsToolbar({ filters, openNew, month }: Props) {
   const router = useRouter();
   const pathname = usePathname();
-  const [modalOpen, setModalOpen] = useState(Boolean(openNew));
+  const { data, openNew: open } = useEntry();
+  const opened = useRef(false);
+  useEffect(() => {
+    // Atalhos (?new=EXPENSE) abrem o formulário uma vez e limpam o endereço.
+    if (!openNew || opened.current) return;
+    opened.current = true;
+    open(openNew);
+    router.replace(pathname);
+  }, [openNew, open, pathname, router]);
   const [q, setQ] = useState(filters.q);
 
   function apply(next: Partial<TransactionFilters>) {
@@ -38,6 +48,9 @@ export function TransactionsToolbar({ filters, accounts, categories, openNew, mo
     if (merged.type) sp.set("type", merged.type);
     if (merged.accountId) sp.set("accountId", merged.accountId);
     if (merged.q.trim()) sp.set("q", merged.q.trim());
+    if (merged.categoryId) sp.set("categoryId", merged.categoryId);
+    if (merged.tagId) sp.set("tagId", merged.tagId);
+    if (merged.paid) sp.set("paid", merged.paid);
     if (merged.from) sp.set("from", merged.from);
     if (merged.to) sp.set("to", merged.to);
     if (month && !merged.from && !merged.to) sp.set("month", month);
@@ -45,7 +58,7 @@ export function TransactionsToolbar({ filters, accounts, categories, openNew, mo
     router.push(qs ? `${pathname}?${qs}` : pathname);
   }
 
-  const hasFilters = Boolean(filters.type || filters.accountId || filters.q || filters.from || filters.to);
+  const hasFilters = Object.values(filters).some(Boolean);
 
   return (
     <>
@@ -54,7 +67,7 @@ export function TransactionsToolbar({ filters, accounts, categories, openNew, mo
         <button
           type="button"
           data-testid="tx-new"
-          onClick={() => setModalOpen(true)}
+          onClick={() => open("EXPENSE")}
           className="flex items-center gap-2 bg-indigo-600 hover:bg-indigo-500 text-white py-2 px-4 rounded-xl font-medium text-sm"
         >
           <Plus className="w-4 h-4" />
@@ -63,7 +76,7 @@ export function TransactionsToolbar({ filters, accounts, categories, openNew, mo
       </div>
 
       <form
-        className="grid grid-cols-2 gap-2 mb-4 md:grid-cols-6"
+        className="grid grid-cols-2 gap-2 mb-4 md:grid-cols-4"
         onSubmit={(e) => {
           e.preventDefault();
           apply({});
@@ -104,10 +117,27 @@ export function TransactionsToolbar({ filters, accounts, categories, openNew, mo
           className={fieldClass}
         >
           <option value="">Todas as contas</option>
-          {accounts.map((a) => (
+          {data.accounts.map((a) => (
             <option key={a.id} value={a.id}>
               {a.name}
             </option>
+          ))}
+        </select>
+        <select data-testid="tx-filter-status" aria-label="Situação" value={filters.paid} onChange={(e) => apply({ paid: e.target.value })} className={fieldClass}>
+          <option value="">Pagas e pendentes</option>
+          <option value="1">Pagas</option>
+          <option value="0">Pendentes</option>
+        </select>
+        <select data-testid="tx-filter-category" aria-label="Categoria" value={filters.categoryId} onChange={(e) => apply({ categoryId: e.target.value })} className={fieldClass}>
+          <option value="">Todas as categorias</option>
+          {data.categories.map((c) => (
+            <option key={c.id} value={c.id}>{c.name}</option>
+          ))}
+        </select>
+        <select data-testid="tx-filter-tag" aria-label="Tag" value={filters.tagId} onChange={(e) => apply({ tagId: e.target.value })} className={fieldClass}>
+          <option value="">Todas as tags</option>
+          {data.tags.map((t) => (
+            <option key={t.id} value={t.id}>{t.name}</option>
           ))}
         </select>
         <input
@@ -134,23 +164,13 @@ export function TransactionsToolbar({ filters, accounts, categories, openNew, mo
               setQ("");
               router.push(pathname);
             }}
-            className="col-span-2 md:col-span-6 text-xs text-indigo-400 hover:underline text-left"
+            className="col-span-2 md:col-span-4 text-xs text-indigo-400 hover:underline text-left"
           >
             Limpar filtros
           </button>
         )}
       </form>
 
-      <TransactionModal
-        isOpen={modalOpen}
-        onClose={() => {
-          setModalOpen(false);
-          if (openNew) router.replace(pathname);
-        }}
-        initialType={openNew}
-        accounts={accounts}
-        categories={categories}
-      />
     </>
   );
 }
