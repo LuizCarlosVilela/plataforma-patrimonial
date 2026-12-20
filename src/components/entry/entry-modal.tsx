@@ -134,6 +134,9 @@ export function EntryModal({ data, initialKind, preset, editing, onClose }: Prop
         setNotes("");
         setRepeat(false);
         setSplit(false);
+        setIsPaid(true);
+        setIgnored(false);
+        setTagIds([]);
         setMessage("Lançamento salvo. Preencha o próximo.");
       } catch {
         setError("Não foi possível salvar. Tente novamente.");
