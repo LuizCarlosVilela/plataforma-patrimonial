@@ -340,3 +340,39 @@ test("compra no cartão: mudar a data recalcula a fatura; 'pela data' desfaz a e
   assert.equal(await month(id), "2027-02");
   await removeTransactions(userId, id);
 });
+
+test("cartão: compra excluída de fatura paga vira crédito das seguintes", async () => {
+  const c = await cardWithPurchases([[-2, 100], [-1, 70], [0, 50]]);
+  await c.pay(-2);
+  const paid = await prisma.transaction.findFirstOrThrow({ where: { accountId: c.id, invoiceMonth: c.at(-2) } });
+  await removeTransactions(c.owner, paid.id);
+  assert.equal(await balance(c.id), 20);
+
+  const at = async (offset: number) => (await getInvoice(c.owner, c.id, c.at(offset)))!.invoice;
+  assert.deepEqual([(await at(-1)).remaining, (await at(-1)).credit, (await at(-1)).status], [0, 70, "PAID"]);
+  assert.deepEqual([(await at(0)).remaining, (await at(0)).credit], [20, 30]);
+  await assert.rejects(c.pay(-1), /não tem valor/);
+  await assert.rejects(c.pay(0, 50), /maior/);
+  await c.pay(0);
+  assert.equal(await balance(c.id), 0);
+  assert.equal((await getCardsOverview(c.owner)).cards[0].pending.length, 0);
+});
+
+test("cartão: estorno em fatura já paga abate a próxima", async () => {
+  const c = await cardWithPurchases([[-1, 100]]);
+  await c.pay(-1);
+  await createTransactions(c.owner, { ...base, type: "INCOME", accountId: c.id, amount: 30.1, invoiceMonth: c.at(-1) });
+  await createTransactions(c.owner, { ...base, accountId: c.id, amount: 80 });
+  await c.pay(0);
+  assert.deepEqual([await balance(c.id), (await getInvoice(c.owner, c.id))!.payments[0].amount], [0, 49.9]);
+});
+
+test("cartão: fatura em aberto negativa abate as faturas futuras", async () => {
+  const c = await cardWithPurchases([]);
+  await c.setOpenAmount(-50);
+  await createTransactions(c.owner, { ...base, accountId: c.id, amount: 30, invoiceMonth: c.at(1) });
+  await createTransactions(c.owner, { ...base, accountId: c.id, amount: 80, invoiceMonth: c.at(2) });
+  await assert.rejects(c.pay(1), /não tem valor/);
+  await c.pay(2);
+  assert.equal(await balance(c.id), 0);
+});

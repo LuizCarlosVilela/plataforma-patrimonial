@@ -48,6 +48,9 @@ export default async function InvoicePage({
           <div>
             <p className="text-xs text-slate-400">Valor da fatura</p>
             <p data-testid="invoice-total" className="text-xl font-bold text-white">{formatBRL(invoice.total)}</p>
+            {invoice.credit > 0 && (
+              <p data-testid="invoice-credit" className="text-xs text-slate-400">Crédito anterior {formatBRL(invoice.credit)} · falta {formatBRL(invoice.remaining)}</p>
+            )}
             {invoice.paid > 0 && <p className="text-xs text-slate-400">Pago {formatBRL(invoice.paid)} · falta {formatBRL(invoice.remaining)}</p>}
           </div>
           <div className="text-right text-xs text-slate-400">

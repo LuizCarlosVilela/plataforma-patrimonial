@@ -11,6 +11,7 @@ Valores em `number` (reais). Meses `"YYYY-MM"`. Datas de entrada `"YYYY-MM-DD"` 
 - Ignorados mexem no saldo e na fatura, mas ficam fora de totais, relatórios, orçamentos, tags e concierge.
 - Totais `income`/`expense` incluem pendentes (detalhados em `incomePending`/`expensePending`) e seguem a data da compra, não o mês da fatura.
 - Lançamentos fixos são gravados quando vencem (`applyDueRecurring(userId)`). Antes disso aparecem como previstos (`isPredicted`, pendentes, só leitura) nos totais, saldo previsto, extrato com data final, calendário e tags; nada é gravado.
+- Crédito de fatura (estorno ou exclusão em fatura já paga, ou fatura negativa) abate as faturas seguintes (`credit`), nunca as anteriores; `remaining` já vem descontado.
 - O saldo inicial e o ajuste da fatura de um cartão são lançamentos ignorados nos totais. Aumento entra na fatura aberta; redução quita da fatura mais antiga para a mais nova (inclusive parcelas futuras) e a sobra vira crédito na aberta.
 - Editar conta: o saldo só muda pela diferença entre `balance` e `previousBalance`. Excluir conta com transferências é recusado.
 
@@ -54,7 +55,7 @@ getInvoiceHistory(userId, cardId): { card, invoices: InvoiceSummary[] } | null
 ```
 
 `Card` = `{ id, name, brand, bankName, color, closingDay, dueDay, paymentAccountId, archived, limit, used, available, usedPercent }`.
-`InvoiceSummary` = `{ month, total, paid, remaining, status: "OPEN"|"CLOSED"|"OVERDUE"|"PAID", closingDate, dueDate, period }`.
+`InvoiceSummary` = `{ month, total, paid, credit, remaining, status: "OPEN"|"CLOSED"|"OVERDUE"|"PAID", closingDate, dueDate, period }`.
 `getInvoice` devolve também `predicted`: fixas que ainda vão cair na fatura (fora do valor a pagar).
 
 ## Extrato, início, relatórios

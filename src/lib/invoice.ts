@@ -54,7 +54,7 @@ export function invoiceDates(month: string, closingDay: number | null, dueDay: n
   };
 }
 
-/** `total` = compras menos estornos da fatura; `paid` = soma dos pagamentos. */
+/** `total` = compras menos estornos da fatura; `paid` = pagamentos mais crédito usado. */
 export function invoiceStatus(dates: InvoiceDates, total: number, paid: number, today: Date): InvoiceStatus {
   const closed = today >= dates.closingDate;
   const settled = Math.round(paid * 100) >= Math.round(total * 100);
@@ -79,7 +79,9 @@ export interface InvoiceSummary extends InvoiceDates {
   month: string;
   total: number;
   paid: number;
-  /** Quanto falta pagar (nunca negativo). */
+  /** Crédito de faturas anteriores (estorno, exclusão ou ajuste) usado nesta. */
+  credit: number;
+  /** Quanto falta pagar, já descontado o crédito (nunca negativo). */
   remaining: number;
   status: InvoiceStatus;
 }
@@ -89,6 +91,11 @@ export function invoiceMonthOf(tx: { date: Date; invoiceMonth: string | null }, 
   return tx.invoiceMonth ?? invoiceMonthFor(tx.date, card.closingDay, card.dueDay);
 }
 
+/**
+ * O que uma fatura recebeu a mais (pago além do total, ou total negativo) vira crédito das seguintes,
+ * consumido em ordem. Assim, pagar uma fatura posterior nunca cobra de novo o que já é crédito.
+ * O crédito não volta para faturas anteriores. `total` e `paid` continuam sendo os da própria fatura.
+ */
 export function summarizeInvoice(
   month: string,
   card: InvoiceCard,
@@ -96,21 +103,13 @@ export function summarizeInvoice(
   payments: { month: string; amount: number }[],
   today: Date
 ): InvoiceSummary {
-  let total = 0;
-  for (const tx of txs) {
-    if (tx.type === "TRANSFER" || invoiceMonthOf(tx, card) !== month) continue;
-    total += (tx.type === "EXPENSE" ? 1 : -1) * Math.round(tx.amount * 100);
+  const sums = invoiceSums(card, txs, payments);
+  let available = 0;
+  for (const [other, sum] of [...sums].sort(([a], [b]) => a.localeCompare(b))) {
+    if (other >= month) break;
+    available = carry(available, sum);
   }
-  const paid = payments.filter((p) => p.month === month).reduce((sum, p) => sum + Math.round(p.amount * 100), 0);
-  const dates = invoiceDates(month, card.closingDay, card.dueDay);
-  return {
-    ...dates,
-    month,
-    total: total / 100,
-    paid: paid / 100,
-    remaining: Math.max(0, total - paid) / 100,
-    status: invoiceStatus(dates, total / 100, paid / 100, today),
-  };
+  return summary(month, card, sums.get(month), available, today);
 }
 
 /** Todas as faturas com compra ou pagamento, da mais antiga para a mais nova. */
@@ -120,8 +119,56 @@ export function summarizeInvoices(
   payments: { month: string; amount: number }[],
   today: Date
 ): InvoiceSummary[] {
-  const months = new Set([...txs.filter((t) => t.type !== "TRANSFER").map((t) => invoiceMonthOf(t, card)), ...payments.map((p) => p.month)]);
-  return [...months].sort().map((month) => summarizeInvoice(month, card, txs, payments, today));
+  let available = 0;
+  return [...invoiceSums(card, txs, payments)]
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([month, sum]) => {
+      const invoice = summary(month, card, sum, available, today);
+      available = carry(available, sum);
+      return invoice;
+    });
+}
+
+interface Sum {
+  total: number;
+  paid: number;
+}
+
+/** Total e pago de cada fatura, em centavos. */
+function invoiceSums(card: InvoiceCard, txs: InvoiceTx[], payments: { month: string; amount: number }[]): Map<string, Sum> {
+  const sums = new Map<string, Sum>();
+  const at = (month: string) => {
+    let sum = sums.get(month);
+    if (!sum) sums.set(month, (sum = { total: 0, paid: 0 }));
+    return sum;
+  };
+  for (const tx of txs) {
+    if (tx.type === "TRANSFER") continue;
+    at(invoiceMonthOf(tx, card)).total += (tx.type === "EXPENSE" ? 1 : -1) * Math.round(tx.amount * 100);
+  }
+  for (const p of payments) at(p.month).paid += Math.round(p.amount * 100);
+  return sums;
+}
+
+/** Crédito (centavos) que sobra depois de uma fatura. */
+function carry(available: number, { total, paid }: Sum): number {
+  const net = total - paid;
+  return net < 0 ? available - net : available - Math.min(available, net);
+}
+
+function summary(month: string, card: InvoiceCard, sum: Sum | undefined, available: number, today: Date): InvoiceSummary {
+  const { total, paid } = sum ?? { total: 0, paid: 0 };
+  const credit = Math.min(available, Math.max(0, total - paid));
+  const dates = invoiceDates(month, card.closingDay, card.dueDay);
+  return {
+    ...dates,
+    month,
+    total: total / 100,
+    paid: paid / 100,
+    credit: credit / 100,
+    remaining: Math.max(0, total - paid - credit) / 100,
+    status: invoiceStatus(dates, total / 100, (paid + credit) / 100, today),
+  };
 }
 
 /**

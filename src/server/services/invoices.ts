@@ -28,7 +28,7 @@ export async function payCardInvoice(userId: string, input: PayInvoiceInput) {
 
     const [txs, payments] = await Promise.all([
       tx.transaction.findMany({ where: { accountId: card.id }, select: { type: true, amount: true, date: true, invoiceMonth: true } }),
-      tx.invoicePayment.findMany({ where: { cardId: card.id, month: data.month }, select: { month: true, amount: true } }),
+      tx.invoicePayment.findMany({ where: { cardId: card.id }, select: { month: true, amount: true } }),
     ]);
     const invoice = summarizeInvoice(
       data.month,
